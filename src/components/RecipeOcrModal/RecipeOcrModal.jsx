@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   Upload,
   Check,
@@ -13,6 +13,8 @@ import {
   Search,
   Ban,
   RotateCcw,
+  RotateCw,
+  Camera,
   Layers,
   ListChecks,
   Crop,
@@ -30,6 +32,9 @@ import {
 import { fetchStudiesApi } from '../../services/studyService'
 import RecipeAiRedactionEditor from './RecipeAiRedactionEditor'
 import RecipeManualCropSelector from './RecipeManualCropSelector'
+import RecipeWebcamCapture from './RecipeWebcamCapture'
+import { useWebcamCapture } from './useWebcamCapture'
+import { normalizeRotationDeg, rotateImageFile } from './recipeImageTransform'
 import './RecipeOcrModal.css'
 
 function normalizeLineBboxes(lines, width, height, pad = 0) {
@@ -268,6 +273,24 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
   const [file, setFile] = useState(null)
   const [imagePreview, setImagePreview] = useState(null)
   const [viewMode, setViewMode] = useState('original') // 'original' | 'processed'
+  const [inputMode, setInputMode] = useState('choose') // 'choose' | 'camera'
+  const [sourceFile, setSourceFile] = useState(null)
+  const [rotationDeg, setRotationDeg] = useState(0)
+  const [isRotating, setIsRotating] = useState(false)
+  const [isDraggingFile, setIsDraggingFile] = useState(false)
+  const previewUrlRef = useRef(null)
+
+  const {
+    cameraAvailability,
+    videoDevices,
+    selectedDeviceId,
+    cameraStatus,
+    cameraError,
+    stream,
+    startCamera,
+    stopCamera,
+    switchCamera
+  } = useWebcamCapture()
 
   // Estados de Procesamiento OCR
   const [analyzing, setAnalyzing] = useState(false)
@@ -347,35 +370,121 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
     }
   }, [])
 
+  const revokePreviewUrl = useCallback(() => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current)
+      previewUrlRef.current = null
+    }
+  }, [])
+
+  const clearSourceImage = useCallback(() => {
+    revokePreviewUrl()
+    setSourceFile(null)
+    setRotationDeg(0)
+    setFile(null)
+    setImagePreview(null)
+    setIsRotating(false)
+  }, [revokePreviewUrl])
+
+  const applyNewSourceFile = useCallback(
+    (nextFile) => {
+      stopCamera()
+      setInputMode('choose')
+      setOcrError(null)
+      if (!nextFile) {
+        clearSourceImage()
+        return
+      }
+      setSourceFile(nextFile)
+      setRotationDeg(0)
+      setIsRotating(false)
+    },
+    [stopCamera, clearSourceImage]
+  )
+
+  useEffect(() => {
+    if (!sourceFile) {
+      return undefined
+    }
+
+    let cancelled = false
+
+    const updateRotatedPreview = async () => {
+      try {
+        const effectiveFile =
+          rotationDeg === 0 ? sourceFile : await rotateImageFile(sourceFile, rotationDeg)
+        if (cancelled) return
+
+        const nextUrl = URL.createObjectURL(effectiveFile)
+        revokePreviewUrl()
+        previewUrlRef.current = nextUrl
+        setFile(effectiveFile)
+        setImagePreview(nextUrl)
+      } catch (err) {
+        if (cancelled) return
+        console.error('Error al rotar la imagen de la receta:', err)
+        const fallbackUrl = URL.createObjectURL(sourceFile)
+        revokePreviewUrl()
+        previewUrlRef.current = fallbackUrl
+        setFile(sourceFile)
+        setImagePreview(fallbackUrl)
+        setOcrError('No se pudo rotar la imagen seleccionada. Se mantiene la orientación original.')
+      } finally {
+        if (!cancelled) {
+          setIsRotating(false)
+        }
+      }
+    }
+
+    updateRotatedPreview()
+
+    return () => {
+      cancelled = true
+    }
+  }, [sourceFile, rotationDeg, revokePreviewUrl])
+
+  useEffect(() => {
+    return () => {
+      stopCamera()
+      revokePreviewUrl()
+    }
+  }, [stopCamera, revokePreviewUrl])
+
+  const handleClose = useCallback(() => {
+    stopCamera()
+    onClose()
+  }, [stopCamera, onClose])
+
   // Manejar subida o selección de archivo
   const handleFileChange = (e) => {
     const selected = e.target.files?.[0]
+    e.target.value = ''
     if (selected) {
-      setFile(selected)
-      setImagePreview(URL.createObjectURL(selected))
-      setOcrError(null)
+      applyNewSourceFile(selected)
     }
   }
 
   // Escuchar evento Paste (Ctrl + V) desde portapapeles o escáner
-  const handlePasteEvent = useCallback((e) => {
-    const items = e.clipboardData?.items
-    if (!items) return
+  const handlePasteEvent = useCallback(
+    (e) => {
+      if (ocrResult) return
+      const items = e.clipboardData?.items
+      if (!items) return
 
-    for (const item of items) {
-      if (item.type.startsWith('image/')) {
-        const pastedBlob = item.getAsFile()
-        if (pastedBlob) {
-          e.preventDefault()
-          const pastedFile = new File([pastedBlob], 'escaneo_portapapeles.png', { type: item.type })
-          setFile(pastedFile)
-          setImagePreview(URL.createObjectURL(pastedBlob))
-          setOcrError(null)
-          break
+      for (const item of items) {
+        if (item.type.startsWith('image/')) {
+          const pastedBlob = item.getAsFile()
+          if (pastedBlob) {
+            e.preventDefault()
+            const pastedFile = new File([pastedBlob], 'escaneo_portapapeles.png', { type: item.type })
+            applyNewSourceFile(pastedFile)
+            break
+          }
         }
       }
-    }
-  }, [])
+    },
+    [ocrResult, applyNewSourceFile]
+  )
 
   useEffect(() => {
     window.addEventListener('paste', handlePasteEvent)
@@ -383,6 +492,68 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
       window.removeEventListener('paste', handlePasteEvent)
     }
   }, [handlePasteEvent])
+
+  const handleDropzoneDragOver = (e) => {
+    e.preventDefault()
+    if (!isDraggingFile) {
+      setIsDraggingFile(true)
+    }
+  }
+
+  const handleDropzoneDragLeave = (e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return
+    setIsDraggingFile(false)
+  }
+
+  const handleDropzoneDrop = (e) => {
+    e.preventDefault()
+    setIsDraggingFile(false)
+    const droppedFiles = Array.from(e.dataTransfer?.files || [])
+    if (droppedFiles.length === 0) return
+    const droppedImage = droppedFiles.find((item) => item.type?.startsWith('image/'))
+    if (droppedImage) {
+      applyNewSourceFile(droppedImage)
+    } else {
+      setOcrError('Por favor, arrastre un archivo de imagen válido.')
+    }
+  }
+
+  const handleOpenCamera = () => {
+    setOcrError(null)
+    setInputMode('camera')
+    startCamera(selectedDeviceId || undefined)
+  }
+
+  const handleFallbackToFile = () => {
+    stopCamera()
+    setInputMode('choose')
+  }
+
+  const handleCameraCapture = (capturedFile) => {
+    stopCamera()
+    applyNewSourceFile(capturedFile)
+  }
+
+  const handleRotate = (delta) => {
+    if (!sourceFile || isRotating || analyzing) return
+    const nextDeg = normalizeRotationDeg(rotationDeg + delta)
+    setIsRotating(nextDeg !== 0)
+    setRotationDeg(nextDeg)
+  }
+
+  const handleRetakePhoto = () => {
+    clearSourceImage()
+    setOcrError(null)
+    setInputMode('camera')
+    startCamera(selectedDeviceId || undefined)
+  }
+
+  const handleClearImage = () => {
+    stopCamera()
+    clearSourceImage()
+    setOcrError(null)
+    setInputMode('choose')
+  }
 
   // Auto-ocultar la alerta flotante luego de unos segundos para despejar la vista en móvil
   useEffect(() => {
@@ -1326,7 +1497,7 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
     }
 
     onConfirmStudies(allSelectedStudies)
-    onClose()
+    handleClose()
   }
 
   const renderInlineSearchBox = (searchTargetId, onSelectStudy) => {
@@ -1428,10 +1599,18 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
 
   return (
     <div className="ocr-modal" role="dialog" aria-modal="true" aria-labelledby="ocr-modal-title">
-      <div className={`ocr-modal__card ${ocrResult ? 'ocr-modal__card--review' : ''}`}>
+      <div
+        className={`ocr-modal__card ${
+          ocrResult
+            ? 'ocr-modal__card--review'
+            : inputMode === 'camera' && !imagePreview
+              ? 'ocr-modal__card--camera'
+              : ''
+        }`}
+      >
         <button
           className="ocr-modal__close-btn"
-          onClick={onClose}
+          onClick={handleClose}
           aria-label="Cerrar ventana de escaneo"
         >
           <X size={20} />
@@ -1489,21 +1668,89 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
             <div className="ocr-modal__upload-body">
               {imagePreview ? (
                 <div className="ocr-modal__preview-container">
-                  <img src={imagePreview} alt="Receta médica cargada" className="ocr-modal__preview-image" />
-                  <button
-                    type="button"
-                    className="ocr-modal__reupload-btn"
-                    onClick={() => {
-                      setImagePreview(null)
-                      setFile(null)
-                    }}
-                  >
-                    <RefreshCw size={14} />
-                    Cambiar o volver a cargar imagen
-                  </button>
+                  <div className="ocr-modal__preview-stage">
+                    <img src={imagePreview} alt="Receta médica cargada" className="ocr-modal__preview-image" />
+                    {rotationDeg !== 0 && (
+                      <span className="ocr-modal__rotation-badge">Rotada {rotationDeg}°</span>
+                    )}
+                    {isRotating && (
+                      <div className="ocr-modal__preview-loading" role="status">
+                        <span className="ocr-modal__spinner" aria-hidden="true" />
+                        <span>Rotando imagen...</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="ocr-modal__preview-toolbar">
+                    <button
+                      type="button"
+                      className="ocr-modal__preview-action-btn"
+                      onClick={() => handleRotate(-90)}
+                      disabled={isRotating || analyzing}
+                    >
+                      <RotateCcw size={15} />
+                      Rotar 90° izq.
+                    </button>
+                    <button
+                      type="button"
+                      className="ocr-modal__preview-action-btn"
+                      onClick={() => handleRotate(90)}
+                      disabled={isRotating || analyzing}
+                    >
+                      <RotateCw size={15} />
+                      Rotar 90° der.
+                    </button>
+                    {cameraAvailability === 'available' && (
+                      <button
+                        type="button"
+                        className="ocr-modal__preview-action-btn ocr-modal__preview-action-btn--primary"
+                        onClick={handleRetakePhoto}
+                        disabled={isRotating || analyzing}
+                      >
+                        <Camera size={15} />
+                        Volver a capturar
+                      </button>
+                    )}
+                    <label className="ocr-modal__preview-action-btn">
+                      <Upload size={15} />
+                      Cambiar archivo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileChange}
+                        disabled={isRotating || analyzing}
+                        style={{ display: 'none' }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="ocr-modal__reupload-btn"
+                      onClick={handleClearImage}
+                      disabled={isRotating || analyzing}
+                    >
+                      <RefreshCw size={14} />
+                      Quitar
+                    </button>
+                  </div>
                 </div>
+              ) : inputMode === 'camera' ? (
+                <RecipeWebcamCapture
+                  stream={stream}
+                  cameraStatus={cameraStatus}
+                  cameraError={cameraError}
+                  videoDevices={videoDevices}
+                  selectedDeviceId={selectedDeviceId}
+                  onSwitchCamera={switchCamera}
+                  onRetryCamera={() => startCamera(selectedDeviceId || undefined)}
+                  onCapture={handleCameraCapture}
+                  onFallbackToFile={handleFallbackToFile}
+                />
               ) : (
-                <div className="ocr-modal__dropzone">
+                <div
+                  className={`ocr-modal__dropzone ${isDraggingFile ? 'ocr-modal__dropzone--dragging' : ''}`}
+                  onDragOver={handleDropzoneDragOver}
+                  onDragLeave={handleDropzoneDragLeave}
+                  onDrop={handleDropzoneDrop}
+                >
                   <ClipboardPaste size={42} className="ocr-modal__dropzone-icon" />
                   <p className="ocr-modal__dropzone-text">
                     <strong>Arrastre una foto</strong> de la receta, selecciónela de su equipo o presione{' '}
@@ -1520,6 +1767,16 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
                         style={{ display: 'none' }}
                       />
                     </label>
+                    {cameraAvailability === 'available' && (
+                      <button
+                        type="button"
+                        className="ocr-modal__camera-btn"
+                        onClick={handleOpenCamera}
+                      >
+                        <Camera size={16} />
+                        Usar Cámara
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -1542,26 +1799,28 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
             </div>
 
             {/* Acciones de la fase de captura (Footer fijo) */}
-            <div className="ocr-modal__actions">
-              <button
-                type="button"
-                className="ocr-modal__run-btn"
-                disabled={!imagePreview || analyzing}
-                onClick={handleProcessOcr}
-              >
-                {analyzing ? (
-                  <>
-                    <span className="ocr-modal__spinner" />
-                    Procesando receta con PaddleOCR...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={16} />
-                    Procesar y Extraer Prácticas Solicitadas
-                  </>
-                )}
-              </button>
-            </div>
+            {!(inputMode === 'camera' && !imagePreview) && (
+              <div className="ocr-modal__actions">
+                <button
+                  type="button"
+                  className="ocr-modal__run-btn"
+                  disabled={!imagePreview || analyzing || isRotating}
+                  onClick={handleProcessOcr}
+                >
+                  {analyzing ? (
+                    <>
+                      <span className="ocr-modal__spinner" />
+                      Procesando receta con PaddleOCR...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={16} />
+                      Procesar y Extraer Prácticas Solicitadas
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           /* Vista de Revisión Renglón por Renglón (Human-in-the-Loop) */
