@@ -1,7 +1,32 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useAuth } from './AuthContext'
 import { fetchBoxesApi, updateBoxStateApi, tomarBoxApi } from '../services/boxService'
 import useWebSocket from '../hooks/useWebSocket'
+
+const PUBLIC_SILENT_BOX_PREFIXES = ['/totem', '/kiosco', '/mi-turno', '/monitor']
+
+function isPublicSilentRoute(pathname = '') {
+  const normalized = String(pathname || '').toLowerCase()
+  return PUBLIC_SILENT_BOX_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  )
+}
+
+function BoxWebSocketSync({ onRefresh }) {
+  useWebSocket('boxes', {
+    onMessage: useCallback(
+      (msg) => {
+        const evt = msg?.event || msg?.action
+        if (['BOX_ATTENDING', 'BOX_UPDATED', 'UPDATE_BOX'].includes(evt)) {
+          onRefresh()
+        }
+      },
+      [onRefresh]
+    )
+  })
+  return null
+}
 
 export const BoxContext = createContext({
   boxes: [],
@@ -16,6 +41,8 @@ export const BoxContext = createContext({
 
 export const BoxContextProvider = ({ children }) => {
   const { isLogged } = useAuth()
+  const { pathname } = useLocation()
+  const isPublicRoute = isPublicSilentRoute(pathname)
   const [boxes, setBoxes] = useState([])
   const [boxesLoading, setBoxesLoading] = useState(false)
   const [boxesError, setBoxesError] = useState('')
@@ -36,23 +63,14 @@ export const BoxContextProvider = ({ children }) => {
   }, [])
 
   useEffect(() => {
-    if (isLogged) {
+    if (isLogged && !isPublicRoute) {
       refreshBoxes()
     } else {
       setBoxes([])
       setBoxesError('')
       setBoxesLoading(false)
     }
-  }, [isLogged, refreshBoxes])
-
-  useWebSocket('boxes', {
-    onMessage: useCallback((msg) => {
-      const evt = msg?.event || msg?.action
-      if (['BOX_ATTENDING', 'BOX_UPDATED', 'UPDATE_BOX'].includes(evt)) {
-        refreshBoxes()
-      }
-    }, [refreshBoxes])
-  })
+  }, [isLogged, isPublicRoute, refreshBoxes])
 
   const changeBoxStatus = useCallback(async (boxNumero, nuevoEstado) => {
     try {
@@ -98,6 +116,7 @@ export const BoxContextProvider = ({ children }) => {
         refreshBoxes
       }}
     >
+      {isLogged && !isPublicRoute && <BoxWebSocketSync onRefresh={refreshBoxes} />}
       {children}
     </BoxContext.Provider>
   )

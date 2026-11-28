@@ -1,0 +1,20 @@
+{
+  "name": "SGTP - Seguimiento de Turno",
+  "short_name": "Mi Turno",
+  "description": "Seguimiento en tiempo real de tu turno en sala de espera SGTP",
+  "start_url": "/mi-turno",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f8fb",
+  "theme_color": "#1687c9",
+  "lang": "es-AR",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231687c9'/%3E%3Cpath d='M52 32h-9l-6 18-12-36-6 18H12' fill='none' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

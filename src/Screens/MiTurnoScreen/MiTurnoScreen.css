@@ -1,0 +1,811 @@
+/* Pantalla móvil QR: Seguimiento de Turno (MiTurnoScreen) */
+
+.mi-turno-page {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #e8f4fb 0%, #f4f8fb 38%, #f8fafc 100%);
+  color: var(--text-primary, #1e3a4c);
+  padding: 1rem 0.9rem calc(2rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mi-turno-shell {
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+/* Cabecera compacta */
+.mi-turno-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0.2rem;
+}
+
+.mi-turno-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.mi-turno-brand__logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0e7490 0%, #1687c9 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 14px rgba(22, 135, 201, 0.25);
+  flex-shrink: 0;
+}
+
+.mi-turno-brand__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #0f2d3f;
+  line-height: 1.2;
+}
+
+.mi-turno-brand__subtitle {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary, #647a85);
+}
+
+.mi-turno-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.mi-turno-status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.35rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.mi-turno-status-dot--live {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #bbf7d0;
+}
+
+.mi-turno-status-dot--offline {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
+.mi-turno-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border-card, #d9e5ea);
+  background: #ffffff;
+  color: var(--text-primary, #275369);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mi-turno-icon-btn:active {
+  transform: scale(0.96);
+}
+
+.mi-turno-icon-btn--muted {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+/* Tarjetas base */
+.mi-turno-card {
+  background: #ffffff;
+  border: 1px solid var(--border-card, #d9e5ea);
+  border-radius: 16px;
+  padding: 1rem;
+  box-shadow: 0 4px 16px rgba(15, 45, 63, 0.06);
+}
+
+.mi-turno-card__title {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f2d3f;
+}
+
+.mi-turno-card__hint {
+  margin: 0 0 0.85rem;
+  font-size: 0.84rem;
+  color: var(--text-secondary, #647a85);
+  line-height: 1.35;
+}
+
+/* Selector rápido de turno */
+.mi-turno-prefixes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.45rem;
+  margin-bottom: 0.8rem;
+}
+
+.mi-turno-prefix-pill {
+  min-height: 48px;
+  border-radius: 12px;
+  border: 1.5px solid #d4e3eb;
+  background: #f8fbfd;
+  color: #275369;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.25rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mi-turno-prefix-pill__code {
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.mi-turno-prefix-pill__label {
+  font-size: 0.66rem;
+  font-weight: 500;
+  opacity: 0.82;
+  margin-top: 0.1rem;
+}
+
+.mi-turno-prefix-pill--active {
+  background: #0e7490;
+  border-color: #0e7490;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(14, 116, 144, 0.24);
+}
+
+.mi-turno-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.mi-turno-input-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.mi-turno-input-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  background: #f8fbfd;
+  border: 1.5px solid #cbdbe4;
+  border-radius: 12px;
+  padding: 0 0.75rem;
+  min-height: 48px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mi-turno-input-wrap:focus-within {
+  border-color: #1687c9;
+  box-shadow: 0 0 0 3px rgba(22, 135, 201, 0.14);
+  background: #ffffff;
+}
+
+.mi-turno-input-prefix-badge {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #0e7490;
+  background: #e0f2fe;
+  padding: 0.22rem 0.5rem;
+  border-radius: 7px;
+  margin-right: 0.55rem;
+  flex-shrink: 0;
+}
+
+.mi-turno-input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #0f2d3f;
+  min-width: 0;
+}
+
+.mi-turno-input::placeholder {
+  color: #94a3b8;
+  font-weight: 400;
+  font-size: 0.9rem;
+}
+
+.mi-turno-submit-btn {
+  min-height: 48px;
+  padding: 0 1.1rem;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #0e7490 0%, #1687c9 100%);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(22, 135, 201, 0.25);
+}
+
+.mi-turno-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.mi-turno-form-error {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+}
+
+/* Tarjeta de estado personal */
+.mi-turno-personal {
+  position: relative;
+  overflow: hidden;
+  border-width: 1.5px;
+}
+
+.mi-turno-personal--waiting {
+  border-color: #bae6fd;
+  background: linear-gradient(180deg, #ffffff 0%, #f0f9ff 100%);
+}
+
+.mi-turno-personal--calling {
+  border-color: #10b981;
+  background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 100%);
+  box-shadow: 0 8px 24px rgba(16, 185, 129, 0.18);
+}
+
+.mi-turno-personal--finished {
+  border-color: #cbd5e1;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+}
+
+.mi-turno-personal--cancelled {
+  border-color: #fca5a5;
+  background: linear-gradient(180deg, #fef2f2 0%, #ffffff 100%);
+}
+
+.mi-turno-personal__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.mi-turno-personal__label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary, #647a85);
+}
+
+.mi-turno-personal__code-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.15rem;
+}
+
+.mi-turno-personal__code {
+  font-size: clamp(1.9rem, 7vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #0f2d3f;
+  line-height: 1.05;
+}
+
+.mi-turno-recall-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.mi-turno-recall-badge--last {
+  background: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
+.mi-turno-personal__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.mi-turno-mini-btn {
+  min-height: 36px;
+  padding: 0.35rem 0.6rem;
+  border-radius: 9px;
+  border: 1px solid #d4e3eb;
+  background: #ffffff;
+  color: #275369;
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: pointer;
+}
+
+.mi-turno-mini-btn--danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+  background: #fff5f5;
+}
+
+.mi-turno-stage-banner {
+  margin-top: 0.85rem;
+  padding: 0.85rem 0.9rem;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.mi-turno-stage-banner--waiting {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.mi-turno-stage-banner--calling {
+  background: #059669;
+  color: #ffffff;
+  animation: miTurnoPulse 1.8s ease-in-out infinite;
+}
+
+.mi-turno-stage-banner--finished {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.mi-turno-stage-banner--cancelled {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.mi-turno-stage-banner__icon {
+  flex-shrink: 0;
+}
+
+.mi-turno-stage-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.mi-turno-stage-banner__title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.mi-turno-stage-banner__desc {
+  font-size: 0.82rem;
+  opacity: 0.92;
+  line-height: 1.3;
+}
+
+.mi-turno-meta-row {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.mi-turno-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.mi-turno-chip--wakelock {
+  background: #ecfeff;
+  color: #0e7490;
+  border: 1px solid #cffafe;
+}
+
+/* Sección Push Android / Tip iOS */
+.mi-turno-push-box {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #e2edf3;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.mi-turno-push-btn {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1.5px solid #0e7490;
+  background: #ecfeff;
+  color: #0e7490;
+  font-size: 0.88rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.9rem;
+  cursor: pointer;
+}
+
+.mi-turno-push-btn--active {
+  background: #dcfce7;
+  border-color: #16a34a;
+  color: #166534;
+}
+
+.mi-turno-push-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.mi-turno-push-status {
+  font-size: 0.78rem;
+  color: var(--text-secondary, #647a85);
+  line-height: 1.35;
+}
+
+.mi-turno-ios-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.38;
+}
+
+.mi-turno-ios-tip svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+/* Tabs Admisión / Boxes */
+.mi-turno-tabs-card {
+  padding: 0.85rem 0.9rem 1rem;
+}
+
+.mi-turno-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  background: #eef4f8;
+  padding: 0.3rem;
+  border-radius: 12px;
+  margin-bottom: 0.9rem;
+}
+
+.mi-turno-tab {
+  min-height: 42px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #475569;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mi-turno-tab--active {
+  background: #ffffff;
+  color: #0e7490;
+  box-shadow: 0 2px 8px rgba(15, 45, 63, 0.08);
+}
+
+.mi-turno-active-call {
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  background: linear-gradient(135deg, #0f2d3f 0%, #134e6f 100%);
+  color: #ffffff;
+  margin-bottom: 0.95rem;
+}
+
+.mi-turno-active-call--box {
+  background: linear-gradient(135deg, #065f46 0%, #0e7490 100%);
+}
+
+.mi-turno-active-call__label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.mi-turno-active-call__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.mi-turno-active-call__turn {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.mi-turno-active-call__dest {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.mi-turno-active-call__empty {
+  margin-top: 0.35rem;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+/* Historial unificado */
+.mi-turno-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.55rem;
+}
+
+.mi-turno-history-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.mi-turno-history-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.mi-turno-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.mi-turno-history-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 11px;
+  border: 1px solid #e2edf3;
+  background: #f8fbfd;
+}
+
+.mi-turno-history-item--mine {
+  border-color: #0e7490;
+  box-shadow: 0 0 0 2px rgba(14, 116, 144, 0.15);
+}
+
+.mi-turno-history-item--cancelled {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.mi-turno-history-item__turn {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #0f2d3f;
+  min-width: 68px;
+}
+
+.mi-turno-history-item--cancelled .mi-turno-history-item__turn {
+  color: #991b1b;
+}
+
+.mi-turno-history-item__dest {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.mi-turno-history-item--cancelled .mi-turno-history-item__dest {
+  color: #991b1b;
+}
+
+.mi-turno-history-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.24rem 0.55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.mi-turno-history-badge--calling {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.mi-turno-history-badge--done {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.mi-turno-history-badge--cancelled {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.mi-turno-history-empty {
+  text-align: center;
+  padding: 1.4rem 0.75rem;
+  font-size: 0.86rem;
+  color: #64748b;
+  background: #f8fbfd;
+  border-radius: 12px;
+  border: 1px dashed #cbdbe4;
+}
+
+/* Modal de alerta en vivo */
+.mi-turno-alert-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  animation: miTurnoFadeIn 0.2s ease-out;
+}
+
+.mi-turno-alert-modal {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 22px;
+  padding: 1.8rem 1.4rem 1.5rem;
+  background: linear-gradient(180deg, #059669 0%, #047857 100%);
+  color: #ffffff;
+  text-align: center;
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+}
+
+.mi-turno-alert-modal--admision {
+  background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%);
+}
+
+.mi-turno-alert-modal__icon {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 0.9rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: miTurnoPulse 1.2s ease-in-out infinite;
+}
+
+.mi-turno-alert-modal__turn {
+  display: inline-block;
+  font-size: 1.35rem;
+  font-weight: 800;
+  padding: 0.3rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  margin-bottom: 0.65rem;
+}
+
+.mi-turno-alert-modal__title {
+  margin: 0 0 0.45rem;
+  font-size: clamp(1.55rem, 6vw, 1.95rem);
+  font-weight: 800;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.mi-turno-alert-modal__subtitle {
+  margin: 0 0 1.25rem;
+  font-size: 0.95rem;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.mi-turno-alert-modal__btn {
+  width: 100%;
+  min-height: 50px;
+  border-radius: 14px;
+  border: none;
+  background: #ffffff;
+  color: #0f2d3f;
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+@keyframes miTurnoPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+}
+
+@keyframes miTurnoFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mi-turno-stage-banner--calling,
+  .mi-turno-alert-modal__icon,
+  .mi-turno-alert-backdrop {
+    animation: none;
+  }
+}

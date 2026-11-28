@@ -11,7 +11,8 @@ import {
   Calendar,
   User,
   UserX,
-  Trash2
+  Trash2,
+  Volume2
 } from 'lucide-react'
 import { getTriageInfo } from '../../../../constants/triage.constants'
 import { formatTimeHHMM } from '../../../../utils/formatters'
@@ -26,6 +27,10 @@ export default function PatientInAttentionCard({
   matriculaTecnico,
   isProcessing = false,
   isCallingNext = false,
+  isRecalling = false,
+  recallAttempts = 0,
+  recallCooldownSeconds = 0,
+  recallError = '',
   isFinishing = false,
   isCancelling = false,
   isModifyingStudies = false,
@@ -34,6 +39,7 @@ export default function PatientInAttentionCard({
   onToggleStudyCheck,
   onSelectAllStudies,
   onCallNext,
+  onRecallPatient,
   onFinishConsultation,
   onCancelConsultation,
   onModifyStudies,
@@ -77,6 +83,44 @@ export default function PatientInAttentionCard({
             <Bell className="patient-attention-card__btn-icon" />
             {isCallingNext ? 'Llamando...' : 'Llamar siguiente'}
           </button>
+          {patientInBox && (
+            <button
+              type="button"
+              className="patient-attention-card__btn-recall"
+              disabled={
+                isBoxOutOfService ||
+                isRecalling ||
+                recallCooldownSeconds > 0 ||
+                recallAttempts >= 3 ||
+                isCancelling ||
+                isFinishing
+              }
+              onClick={onRecallPatient}
+              title={
+                recallAttempts >= 3
+                  ? 'Se alcanzó el máximo de 3 llamados'
+                  : recallCooldownSeconds > 0
+                    ? `Aguardá ${recallCooldownSeconds}s para volver a llamar`
+                    : 'Repetir llamado por pantalla y audio (máx. 3 intentos)'
+              }
+            >
+              <Volume2 className="patient-attention-card__btn-icon" />
+              <span>
+                {isRecalling
+                  ? 'Llamando...'
+                  : recallCooldownSeconds > 0
+                    ? `Volver a llamar (${recallCooldownSeconds}s)`
+                    : 'Volver a llamar'}
+              </span>
+              <span
+                className={`patient-attention-card__recall-badge ${
+                  recallAttempts >= 3 ? 'patient-attention-card__recall-badge--max' : ''
+                }`}
+              >
+                {Math.min(3, Math.max(1, recallAttempts || 1))}/3
+              </span>
+            </button>
+          )}
           <button
             type="button"
             className="patient-attention-card__btn-cancel-turn"
@@ -98,6 +142,23 @@ export default function PatientInAttentionCard({
           </button>
         </div>
       </div>
+
+      {patientInBox && recallAttempts >= 3 && (
+        <div className="patient-attention-card__recall-limit-alert" role="status">
+          <AlertCircle size={17} className="patient-attention-card__recall-limit-icon" />
+          <span>
+            Se alcanzó el máximo de 3 llamados. Podés marcar al paciente como{' '}
+            <strong>Ausente / Cancelado</strong>.
+          </span>
+        </div>
+      )}
+
+      {patientInBox && recallError && (
+        <div className="patient-attention-card__recall-error-alert" role="alert">
+          <AlertCircle size={16} />
+          <span>{recallError}</span>
+        </div>
+      )}
 
       {patientInBox ? (
         <div className="patient-attention-card__details">

@@ -168,6 +168,20 @@ export async function llamarSiguientePacienteApi(boxIdentifier, ticketId = null)
 }
 
 /**
+ * Vuelve a llamar al paciente actualmente en atención en el box indicado (máx. 3 llamados).
+ */
+export async function rellamarPacienteBoxApi(boxIdentifier) {
+  const boxId = await resolveBoxId(boxIdentifier)
+  const response = await apiClient.post(`/boxes/${boxId}/rellamar/`)
+  return {
+    ...response,
+    mensaje: response?.mensaje || response?.detail || '',
+    ticket: response?.ticket ? normalizeTicket(response.ticket) : null,
+    box: response?.box ? normalizeBox(response.box) : null
+  }
+}
+
+/**
  * Finaliza o cancela la atención del box y lo restituye al estado 'Disponible'.
  */
 export async function cerrarAtencionBoxApi(boxIdentifier, motivoCierre = 'Finalizado', observacionesCierre = '') {

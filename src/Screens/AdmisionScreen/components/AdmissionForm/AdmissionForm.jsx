@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { UserPlus, UserCheck, RotateCcw, AlertTriangle, Bell, UserX } from 'lucide-react'
+import { UserPlus, UserCheck, RotateCcw, AlertTriangle, Bell, UserX, Volume2 } from 'lucide-react'
 import TriageSelector from '../TriageSelector/TriageSelector'
 import StudiesSelector from '../../../../components/StudiesSelector/StudiesSelector'
 import PatientDropdown from '../../../../components/PatientDropdown/PatientDropdown'
@@ -24,6 +24,10 @@ export default function AdmissionForm({
   isCallingTurno = false,
   hasActiveTurno = false,
   isReceptionTurnActive = false,
+  recallAttempts = 0,
+  isRecallingTurno = false,
+  recallCooldownSeconds = 0,
+  onRecallActiveTurno = () => {},
   onCallNumberBlur = () => {},
   onCancelActiveTurno = () => {},
   onLoadPatient = () => {},
@@ -200,6 +204,45 @@ export default function AdmissionForm({
             <span>{isCallingTurno ? 'Llamando...' : 'Llamar al siguiente'}</span>
           </button>
 
+          {hasActiveTurno && (
+            <button
+              type="button"
+              className="admission-form__recall-btn"
+              onClick={onRecallActiveTurno}
+              disabled={
+                isSubmitting ||
+                isCallingTurno ||
+                isRecallingTurno ||
+                recallCooldownSeconds > 0 ||
+                recallAttempts >= 3
+              }
+              title={
+                recallAttempts >= 3
+                  ? 'Se alcanzó el máximo de 3 llamados para este turno'
+                  : recallCooldownSeconds > 0
+                    ? `Aguardá ${recallCooldownSeconds}s para volver a llamar`
+                    : 'Repetir llamado por pantalla y audio (máx. 3 intentos)'
+              }
+              aria-label="Volver a llamar al turno actual"
+            >
+              <Volume2 size={15} />
+              <span>
+                {isRecallingTurno
+                  ? 'Llamando...'
+                  : recallCooldownSeconds > 0
+                    ? `Volver a llamar (${recallCooldownSeconds}s)`
+                    : 'Volver a llamar'}
+              </span>
+              <span
+                className={`admission-form__recall-badge ${
+                  recallAttempts >= 3 ? 'admission-form__recall-badge--max' : ''
+                }`}
+              >
+                {Math.min(3, Math.max(1, recallAttempts || 1))}/3
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             className="admission-form__cancel-turno-btn"
@@ -235,6 +278,15 @@ export default function AdmissionForm({
       </div>
 
       <form onSubmit={onSubmitForm} className="admission-form" noValidate>
+        {hasActiveTurno && recallAttempts >= 3 && (
+          <div className="admission-form__recall-limit-alert" role="status">
+            <AlertTriangle size={18} className="admission-form__recall-limit-icon" />
+            <span>
+              Se alcanzó el máximo de 3 llamados. Podés cancelar el turno como ausente.
+            </span>
+          </div>
+        )}
+
         {unregisteredPatientAlert && (
           <div className="admission-form__unregistered-alert" role="alert">
             <AlertTriangle size={20} className="admission-form__unregistered-alert-icon" />

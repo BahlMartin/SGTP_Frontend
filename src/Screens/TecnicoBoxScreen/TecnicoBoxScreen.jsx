@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { CheckCircle2, MoreHorizontal, Search, Tv, X } from 'lucide-react'
 import Navbar from '../../components/Navbar/Navbar'
 import PatientSearch from '../../components/PatientSearch/PatientSearch'
 import { useTecnicoBox } from '../../hooks/useTecnicoBox'
+import { rellamarPacienteBoxApi } from '../../services/boxService'
 import BoxControlCard from './components/BoxControlCard/BoxControlCard'
 import ActiveBoxesCard from '../../components/ActiveBoxesCard/ActiveBoxesCard'
 import PatientInAttentionCard from './components/PatientInAttentionCard/PatientInAttentionCard'
@@ -49,8 +50,107 @@ export default function TecnicoBoxScreen() {
     handleModifyStudies,
     toggleStudyCheck,
     handleSelectAllStudies,
-    handleCallSpecificPatient
+    handleCallSpecificPatient,
+    showNotification
   } = useTecnicoBox()
+
+  const [isRecallingPatient, setIsRecallingPatient] = useState(false)
+  const [recallCooldownState, setRecallCooldownState] = useState({ ticketId: null, seconds: 0 })
+  const [recallErrorState, setRecallErrorState] = useState({ ticketId: null, message: '' })
+  const [localRecallState, setLocalRecallState] = useState({ ticketId: null, attempts: null })
+
+  const activePatientTicketId = patientInBox?.id_ticket || patientInBox?.id || null
+  const activeBoxId = activeBoxData?.id ?? currentBoxNumber
+  const serverRecallAttempts = patientInBox?.intentos_llamado ?? null
+  const localRecallAttempts =
+    localRecallState.ticketId === activePatientTicketId ? localRecallState.attempts : null
+  const recallAttempts = patientInBox
+    ? Math.max(
+        1,
+        Number(
+          serverRecallAttempts != null && localRecallAttempts != null
+            ? Math.max(Number(serverRecallAttempts), Number(localRecallAttempts))
+            : (localRecallAttempts ?? serverRecallAttempts ?? 1)
+        )
+      )
+    : 0
+  const recallCooldownSeconds =
+    recallCooldownState.ticketId === activePatientTicketId ? recallCooldownState.seconds : 0
+  const recallErrorMsg =
+    recallErrorState.ticketId === activePatientTicketId ? recallErrorState.message : ''
+
+  useEffect(() => {
+    if (recallCooldownSeconds <= 0) return undefined
+    const timer = window.setInterval(() => {
+      setRecallCooldownState((prev) =>
+        prev.ticketId === activePatientTicketId && prev.seconds > 1
+          ? { ...prev, seconds: prev.seconds - 1 }
+          : { ticketId: activePatientTicketId, seconds: 0 }
+      )
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [recallCooldownSeconds, activePatientTicketId])
+
+  const handleRecallBoxPatient = useCallback(async () => {
+    if (
+      !patientInBox ||
+      !activePatientTicketId ||
+      isBoxOutOfService ||
+      isRecallingPatient ||
+      recallCooldownSeconds > 0 ||
+      recallAttempts >= 3
+    ) {
+      return
+    }
+
+    setIsRecallingPatient(true)
+    setRecallErrorState({ ticketId: activePatientTicketId, message: '' })
+    try {
+      const response = await rellamarPacienteBoxApi(activeBoxId)
+      const nextAttempts =
+        response?.ticket?.intentos_llamado ??
+        response?.intentos_llamado ??
+        Math.min(3, recallAttempts + 1)
+      setLocalRecallState({ ticketId: activePatientTicketId, attempts: nextAttempts })
+      setRecallCooldownState({ ticketId: activePatientTicketId, seconds: 5 })
+      await refreshTickets({ immediate: true })
+      showNotification(
+        response?.mensaje ||
+          `Re-llamado ${nextAttempts}/3 enviado para ${patientInBox.num_llamado || patientInBox.num_totem} en ${currentBoxKey}`
+      )
+    } catch (error) {
+      if (error?.status === 429) {
+        const retryAfter = Number(error?.data?.retry_after || 5)
+        setRecallCooldownState({
+          ticketId: activePatientTicketId,
+          seconds: Math.max(1, Math.ceil(retryAfter))
+        })
+      }
+      if (error?.data?.intentos_llamado != null) {
+        setLocalRecallState({
+          ticketId: activePatientTicketId,
+          attempts: Number(error.data.intentos_llamado)
+        })
+      }
+      setRecallErrorState({
+        ticketId: activePatientTicketId,
+        message: error?.message || 'No se pudo volver a llamar al paciente.'
+      })
+    } finally {
+      setIsRecallingPatient(false)
+    }
+  }, [
+    patientInBox,
+    activePatientTicketId,
+    isBoxOutOfService,
+    isRecallingPatient,
+    recallCooldownSeconds,
+    recallAttempts,
+    activeBoxId,
+    currentBoxKey,
+    refreshTickets,
+    showNotification
+  ])
 
   useEffect(() => {
     if (!activeSecondaryPanel && !isOptionsMenuOpen) return undefined
@@ -252,6 +352,10 @@ export default function TecnicoBoxScreen() {
               matriculaTecnico={matriculaTecnico}
               isProcessing={isProcessing}
               isCallingNext={isCallingNext}
+              isRecalling={isRecallingPatient}
+              recallAttempts={recallAttempts}
+              recallCooldownSeconds={recallCooldownSeconds}
+              recallError={recallErrorMsg}
               isFinishing={isFinishing}
               isCancelling={isCancelling}
               isModifyingStudies={isModifyingStudies}
@@ -260,6 +364,7 @@ export default function TecnicoBoxScreen() {
               onToggleStudyCheck={toggleStudyCheck}
               onSelectAllStudies={handleSelectAllStudies}
               onCallNext={handleCallNext}
+              onRecallPatient={handleRecallBoxPatient}
               onFinishConsultation={handleFinishConsultation}
               onConsultationFinished={(finishedTicket) => setTicketToPrint(finishedTicket)}
               onCancelConsultation={handleCancelConsultation}

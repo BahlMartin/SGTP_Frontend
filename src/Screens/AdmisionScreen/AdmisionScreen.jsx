@@ -225,6 +225,8 @@ export default function AdmisionScreen() {
   })
   const [selectedTurnoForCancel, setSelectedTurnoForCancel] = useState(null)
   const [isCancelProcessing, setIsCancelProcessing] = useState(false)
+  const [isRecallingTurno, setIsRecallingTurno] = useState(false)
+  const [recallCooldownState, setRecallCooldownState] = useState({ turnoId: null, seconds: 0 })
   const [unregisteredPatientAlert, setUnregisteredPatientAlert] = useState(() => {
     const stored = readStoredActiveTurno()
     return stored?.unregisteredPatientAlert || ''
@@ -961,6 +963,78 @@ export default function AdmisionScreen() {
     handleCallReceptionTurno
   ])
 
+  const currentActiveTurnoId = activeReceptionTurno?.id || activeReceptionTurnoId || null
+  const recallCooldownSeconds =
+    recallCooldownState.turnoId === currentActiveTurnoId ? recallCooldownState.seconds : 0
+
+  // Countdown de cooldown para el botón "Volver a llamar"
+  useEffect(() => {
+    if (recallCooldownSeconds <= 0) return undefined
+    const timer = window.setInterval(() => {
+      setRecallCooldownState((prev) =>
+        prev.turnoId === currentActiveTurnoId && prev.seconds > 1
+          ? { ...prev, seconds: prev.seconds - 1 }
+          : { turnoId: currentActiveTurnoId, seconds: 0 }
+      )
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [recallCooldownSeconds, currentActiveTurnoId])
+
+  /**
+   * Volver a llamar al turno actualmente convocado en recepción (máx. 3 intentos, cooldown 5s).
+   */
+  const handleRecallReceptionTurno = useCallback(async () => {
+    const targetId = activeReceptionTurno?.id || activeReceptionTurnoId
+    if (!targetId || isRecallingTurno || recallCooldownSeconds > 0) return
+
+    const currentAttempts = Math.max(1, Number(activeReceptionTurno?.intentos_llamado || 1))
+    if (currentAttempts >= 3) return
+
+    setIsRecallingTurno(true)
+    setAdmissionError('')
+    try {
+      const response = await receptionService.rellamarTurno(targetId)
+      if (!isMountedRef.current) return
+
+      const updatedTurno = response?.turno || (response?.id ? response : null)
+      const nextAttempts =
+        updatedTurno?.intentos_llamado ??
+        response?.intentos_llamado ??
+        Math.min(3, currentAttempts + 1)
+
+      setActiveReceptionTurno((prev) => ({
+        ...(prev || {}),
+        ...(updatedTurno || {}),
+        id: updatedTurno?.id || prev?.id || targetId,
+        intentos_llamado: nextAttempts,
+        ultimo_llamado_at:
+          updatedTurno?.ultimo_llamado_at ||
+          response?.ultimo_llamado_at ||
+          new Date().toISOString()
+      }))
+      setRecallCooldownState({ turnoId: targetId, seconds: 5 })
+    } catch (err) {
+      if (!isMountedRef.current) return
+      if (err?.status === 429) {
+        const retryAfter = Number(err?.data?.retry_after || 5)
+        setRecallCooldownState({
+          turnoId: targetId,
+          seconds: Math.max(1, Math.ceil(retryAfter))
+        })
+      }
+      if (err?.data?.intentos_llamado != null) {
+        setActiveReceptionTurno((prev) =>
+          prev ? { ...prev, intentos_llamado: err.data.intentos_llamado } : prev
+        )
+      }
+      setAdmissionError(err?.message || 'No se pudo volver a llamar al turno.')
+    } finally {
+      if (isMountedRef.current) {
+        setIsRecallingTurno(false)
+      }
+    }
+  }, [activeReceptionTurno, activeReceptionTurnoId, isRecallingTurno, recallCooldownSeconds])
+
   /**
    * Abrir modal para cancelar turno de recepción
    */
@@ -1310,6 +1384,14 @@ export default function AdmisionScreen() {
             isCallingTurno={Boolean(callingTurnoId)}
             hasActiveTurno={Boolean(activeReceptionTurno || activeReceptionTurnoId)}
             isReceptionTurnActive={Boolean(activeReceptionTurnoId)}
+            recallAttempts={
+              activeReceptionTurno || activeReceptionTurnoId
+                ? Math.max(1, Number(activeReceptionTurno?.intentos_llamado || 1))
+                : 0
+            }
+            isRecallingTurno={isRecallingTurno}
+            recallCooldownSeconds={recallCooldownSeconds}
+            onRecallActiveTurno={handleRecallReceptionTurno}
             onCallNumberBlur={handleCallNumberBlur}
             onCancelActiveTurno={handleCancelActiveTurno}
             onLoadPatient={(patient) => {

@@ -17,6 +17,9 @@ import SecretariaScreen from './Screens/SecretariaScreen/SecretariaScreen'
 import ActividadScreen from './Screens/ActividadScreen/ActividadScreen'
 import NotFoundScreen from './Screens/NotFoundScreen/NotFoundScreen'
 import TotemScreen from './Screens/TotemScreen/TotemScreen'
+import MonitorAdmisionScreen from './Screens/MonitorAdmisionScreen/MonitorAdmisionScreen'
+import MonitorBoxScreen from './Screens/MonitorBoxScreen/MonitorBoxScreen'
+import MiTurnoScreen from './Screens/MiTurnoScreen/MiTurnoScreen'
 
 function TriageQueueWrapper() {
   return (
@@ -40,6 +43,11 @@ export default function App() {
           {/* Pantalla pública Tótem Kiosco (Autoservicio para pacientes) */}
           <Route path="/totem" element={<TotemScreen />} />
           <Route path="/kiosco" element={<Navigate to="/totem" replace />} />
+
+          {/* Pantallas públicas de Monitores de Sala y seguimiento QR */}
+          <Route path="/monitor/admision" element={<MonitorAdmisionScreen />} />
+          <Route path="/monitor/box" element={<MonitorBoxScreen />} />
+          <Route path="/mi-turno" element={<MiTurnoScreen />} />
 
           {/* Rutas no autenticadas (Redirige al dashboard si ya está autenticado) */}
           <Route element={<AlreadyAuthMiddleware />}>

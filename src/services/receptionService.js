@@ -38,6 +38,14 @@ export const receptionService = {
   },
 
   /**
+   * Vuelve a llamar a un paciente cuyo turno ya está en atención en recepción (máx. 3 llamados).
+   * @param {string} id UUID del turno
+   */
+  async rellamarTurno(id) {
+    return apiClient.post(`/turnos-recepcion/${id}/rellamar/`)
+  },
+
+  /**
    * Marca un turno de recepción como finalizado cuando el paciente es admitido.
    * @param {string} id UUID del turno
    */
