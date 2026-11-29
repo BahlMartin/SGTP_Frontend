@@ -189,6 +189,7 @@ async function fetchUrlWithTimeout(url, timeoutMs = TTS_FETCH_TIMEOUT_MS) {
   try {
     const response = await fetch(url, {
       method: 'GET',
+      credentials: 'omit',
       cache: 'no-store',
       signal: controller.signal
     })

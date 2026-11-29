@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Activity,
   CreditCard,
@@ -9,9 +9,19 @@ import {
   CheckCircle2,
   Clock,
   RotateCcw,
-  Volume2
+  Volume2,
+  Lock,
+  ShieldAlert,
+  KeyRound,
+  Eye,
+  EyeOff,
+  RefreshCw
 } from 'lucide-react'
-import receptionService from '../../services/receptionService'
+import receptionService, {
+  getTotemToken,
+  setTotemToken,
+  clearTotemToken
+} from '../../services/receptionService'
 import Logo from '../../components/Logo/Logo'
 import { printThermalTicket } from '../../utils/ticketPrint.utils'
 import { formatDateDDMMAAAA, formatTimeHHMM } from '../../utils/formatters'
@@ -53,6 +63,19 @@ const CATEGORIAS = [
 const COUNTDOWN_INITIAL = 7
 
 export default function TotemScreen() {
+  // Compuerta de autorización del dispositivo Tótem:
+  // 'checking' | 'not_configured' | 'passcode_required' | 'locked_out' | 'unlocked'
+  const [gateState, setGateState] = useState('checking')
+  const [totemToken, setTotemTokenState] = useState(() => getTotemToken())
+  const [passcode, setPasscode] = useState('')
+  const [showPasscode, setShowPasscode] = useState(false)
+  const [unlockError, setUnlockError] = useState('')
+  const [isUnlocking, setIsUnlocking] = useState(false)
+  const [accessMeta, setAccessMeta] = useState({
+    bloqueadoEn: null,
+    maxIntentos: 5
+  })
+
   const [dni, setDni] = useState('')
   const [paso, setPaso] = useState('dni') // 'dni', 'categoria', 'ticket'
   const [categoriaSeleccionada, setCategoriaSeleccionada] = useState(null)
@@ -65,15 +88,89 @@ export default function TotemScreen() {
   const countdownIntervalRef = useRef(null)
   const lastPrintedTicketKeyRef = useRef(null)
 
+  const checkAccessGate = useCallback(async (noticeOnPasscode = '') => {
+    setGateState('checking')
+    const existingToken = getTotemToken()
+
+    try {
+      const status = await receptionService.getTotemAccessStatus(existingToken)
+      const isBlocked = Boolean(status?.bloqueado)
+      const isConfigured = status?.clave_configurada !== false
+      const maxIntentos = Number(status?.max_intentos || 5) || 5
+
+      setAccessMeta({
+        bloqueadoEn: status?.bloqueado_en || null,
+        maxIntentos
+      })
+
+      if (isBlocked) {
+        setGateState('locked_out')
+        return
+      }
+
+      if (!isConfigured) {
+        clearTotemToken()
+        setTotemTokenState(null)
+        setGateState('not_configured')
+        return
+      }
+
+      if (existingToken && status?.token_valido) {
+        setTotemTokenState(existingToken)
+        setUnlockError('')
+        setGateState('unlocked')
+        return
+      }
+
+      if (existingToken) {
+        clearTotemToken()
+        setTotemTokenState(null)
+        setUnlockError(
+          noticeOnPasscode ||
+            'La autorización del Tótem expiró o la clave fue rotada por Jefatura.'
+        )
+      } else if (noticeOnPasscode) {
+        setUnlockError(noticeOnPasscode)
+      }
+
+      setGateState('passcode_required')
+    } catch {
+      if (existingToken) {
+        setTotemTokenState(existingToken)
+        setGateState('unlocked')
+        return
+      }
+      setUnlockError('No se pudo verificar el estado de autorización del Tótem.')
+      setGateState('passcode_required')
+    }
+  }, [])
+
+  useEffect(() => {
+    checkAccessGate()
+  }, [checkAccessGate])
+
   // Reloj de cabecera
   useEffect(() => {
     const clockTimer = setInterval(() => setHoraActual(new Date()), 1000)
     return () => clearInterval(clockTimer)
   }, [])
 
-  // Captura de teclado físico
+  const handleReset = useCallback(() => {
+    if (countdownIntervalRef.current) {
+      clearInterval(countdownIntervalRef.current)
+    }
+    lastPrintedTicketKeyRef.current = null
+    setDni('')
+    setPaso('dni')
+    setCategoriaSeleccionada(null)
+    setTicketEmitido(null)
+    setErrorMessage('')
+    setIsSubmitting(false)
+  }, [])
+
+  // Captura de teclado físico (solo cuando el Tótem está desbloqueado y fuera de pantalla ticket)
   useEffect(() => {
-    if (paso === 'ticket') return
+    if (gateState !== 'unlocked' || paso === 'ticket') return
 
     const handleKeyDown = (event) => {
       if (/^[0-9]$/.test(event.key)) {
@@ -91,7 +188,7 @@ export default function TotemScreen() {
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [dni, paso])
+  }, [gateState, dni, paso, handleReset])
 
   // Temporizador de reseteo automático en pantalla de confirmación
   useEffect(() => {
@@ -114,7 +211,7 @@ export default function TotemScreen() {
         clearInterval(countdownIntervalRef.current)
       }
     }
-  }, [paso])
+  }, [paso, handleReset])
 
   // Impresión térmica automática al emitir el turno (en paralelo con el contador)
   useEffect(() => {
@@ -168,6 +265,64 @@ export default function TotemScreen() {
     setPaso('categoria')
   }
 
+  const handleUnlockSubmit = async (e) => {
+    e.preventDefault()
+    if (!passcode.trim() || isUnlocking) return
+
+    setIsUnlocking(true)
+    setUnlockError('')
+
+    try {
+      const result = await receptionService.unlockTotem(passcode.trim())
+      if (result.ok && result.data?.token) {
+        const newToken = result.data.token
+        setTotemToken(newToken)
+        setTotemTokenState(newToken)
+        setPasscode('')
+        setUnlockError('')
+        setGateState('unlocked')
+        return
+      }
+
+      if (result.status === 423 || result.data?.bloqueado) {
+        setPasscode('')
+        setAccessMeta((prev) => ({
+          ...prev,
+          bloqueadoEn: result.data?.bloqueado_en || prev.bloqueadoEn
+        }))
+        setGateState('locked_out')
+        return
+      }
+
+      if (result.status === 401) {
+        setUnlockError(
+          result.data?.detail ||
+            result.data?.error ||
+            'Clave incorrecta. Verifique la clave configurada por Jefatura.'
+        )
+        return
+      }
+
+      if (result.status === 400) {
+        setUnlockError(
+          result.data?.detail ||
+            result.data?.error ||
+            'No hay una clave configurada para el Tótem o la solicitud es inválida.'
+        )
+        if (result.data?.clave_configurada === false) {
+          setGateState('not_configured')
+        }
+        return
+      }
+
+      setUnlockError(result.data?.detail || 'No se pudo desbloquear el Tótem.')
+    } catch {
+      setUnlockError('Error de conexión al verificar la clave del Tótem.')
+    } finally {
+      setIsUnlocking(false)
+    }
+  }
+
   const handleSeleccionarCategoria = async (cat) => {
     setCategoriaSeleccionada(cat)
     setIsSubmitting(true)
@@ -176,11 +331,28 @@ export default function TotemScreen() {
     try {
       const response = await receptionService.emitirTurnoTotem({
         dni,
-        prefijo: cat.prefijo
+        prefijo: cat.prefijo,
+        token: totemToken
       })
+      setDni('')
       setTicketEmitido(response)
       setPaso('ticket')
     } catch (error) {
+      if (error?.status === 401 || error?.status === 403) {
+        clearTotemToken()
+        setTotemTokenState(null)
+        handleReset()
+        setUnlockError(
+          error?.message ||
+            'La autorización del Tótem expiró o la clave fue rotada por Jefatura. Ingrese la clave vigente.'
+        )
+        setGateState('passcode_required')
+        return
+      }
+      if (error?.status === 423) {
+        setGateState('locked_out')
+        return
+      }
       setErrorMessage(
         error.message || 'No se pudo emitir el turno en este momento. Por favor acérquese a mostrador.'
       )
@@ -189,25 +361,148 @@ export default function TotemScreen() {
     }
   }
 
-  const handleReset = () => {
-    if (countdownIntervalRef.current) {
-      clearInterval(countdownIntervalRef.current)
-    }
-    lastPrintedTicketKeyRef.current = null
-    setDni('')
-    setPaso('dni')
-    setCategoriaSeleccionada(null)
-    setTicketEmitido(null)
-    setErrorMessage('')
-    setIsSubmitting(false)
-  }
-
   const formatearDniVisual = (valor) => {
     if (!valor) return ''
     return valor.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
   }
 
   const numeroLlamado = ticketEmitido?.numero_llamado?.toUpperCase()
+
+  if (gateState !== 'unlocked') {
+    return (
+      <div className="totem-container totem-container--gate">
+        <header className="totem-header">
+          <div className="totem-header__brand">
+            <Logo size="medium" />
+            <div className="totem-header__titles">
+              <h1 className="totem-header__title">Tótem de Autoservicio</h1>
+              <p className="totem-header__subtitle">Autorización de Dispositivo &middot; SGTP</p>
+            </div>
+          </div>
+
+          <div className="totem-header__clock">
+            <Clock size={20} className="totem-header__clock-icon" />
+            <span>
+              {horaActual.toLocaleTimeString('es-AR', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+              })}
+            </span>
+          </div>
+        </header>
+
+        <main className="totem-main">
+          {gateState === 'checking' && (
+            <div className="totem-gate-card">
+              <div className="totem-gate-icon totem-gate-icon--primary">
+                <RefreshCw size={36} className="totem-gate-spin" />
+              </div>
+              <h2>Verificando estado del Tótem...</h2>
+              <p>Conectando con el servidor de seguridad de SGTP.</p>
+            </div>
+          )}
+
+          {gateState === 'locked_out' && (
+            <div className="totem-gate-card totem-gate-card--locked">
+              <div className="totem-gate-icon totem-gate-icon--danger">
+                <ShieldAlert size={40} />
+              </div>
+              <h2>Desbloqueo temporalmente bloqueado para esta IP</h2>
+              <p>
+                Se alcanzó el límite de {accessMeta.maxIntentos} intentos fallidos desde esta terminal.
+                Aguarde 15 minutos antes de volver a intentar.
+              </p>
+              <button
+                type="button"
+                className="totem-gate-btn totem-gate-btn--secondary"
+                onClick={() => checkAccessGate()}
+              >
+                <RefreshCw size={18} />
+                <span>Reintentar verificación</span>
+              </button>
+            </div>
+          )}
+
+          {gateState === 'not_configured' && (
+            <div className="totem-gate-card">
+              <div className="totem-gate-icon totem-gate-icon--warn">
+                <Lock size={38} />
+              </div>
+              <h2>Clave del Tótem no configurada</h2>
+              <p>
+                Para habilitar el Tótem de autoservicio, Jefatura debe definir una clave de acceso
+                (mínimo 8 caracteres) en <strong>Supervisión &rarr; Seguridad y Bloqueo</strong>.
+              </p>
+              <button
+                type="button"
+                className="totem-gate-btn totem-gate-btn--secondary"
+                onClick={() => checkAccessGate()}
+              >
+                <RefreshCw size={18} />
+                <span>Reintentar verificación</span>
+              </button>
+            </div>
+          )}
+
+          {gateState === 'passcode_required' && (
+            <form className="totem-gate-card" onSubmit={handleUnlockSubmit}>
+              <div className="totem-gate-icon totem-gate-icon--primary">
+                <KeyRound size={38} />
+              </div>
+              <h2>Habilitar Tótem de Autoservicio</h2>
+              <p>
+                Ingrese la clave de dispositivo configurada por Jefatura para habilitar la emisión de
+                turnos en esta terminal.
+              </p>
+
+              <div className="totem-gate-pass-group">
+                <input
+                  type={showPasscode ? 'text' : 'password'}
+                  value={passcode}
+                  onChange={(e) => {
+                    setUnlockError('')
+                    setPasscode(e.target.value)
+                  }}
+                  placeholder="Clave del Tótem (mín. 8 caracteres)"
+                  className="totem-gate-pass-input"
+                  autoFocus
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  className="totem-gate-pass-toggle"
+                  onClick={() => setShowPasscode((prev) => !prev)}
+                  aria-label={showPasscode ? 'Ocultar clave' : 'Mostrar clave'}
+                >
+                  {showPasscode ? <EyeOff size={20} /> : <Eye size={20} />}
+                </button>
+              </div>
+
+              {unlockError && (
+                <div className="totem-error-banner" role="alert">
+                  {unlockError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="totem-gate-btn"
+                disabled={isUnlocking || !passcode.trim()}
+              >
+                <Lock size={18} />
+                <span>{isUnlocking ? 'Verificando...' : 'Habilitar Tótem'}</span>
+              </button>
+            </form>
+          )}
+        </main>
+
+        <footer className="totem-footer">
+          <span>Sistema de Gestión de Triage y Flujo de Pacientes &middot; Hospital SGTP</span>
+        </footer>
+      </div>
+    )
+  }
 
   return (
     <div className="totem-container">
@@ -409,10 +704,6 @@ export default function TotemScreen() {
 
                 <div className="totem-ticket-card__details">
                   <div className="totem-ticket-card__detail-item">
-                    <span>DNI ingresado:</span>
-                    <strong>{formatearDniVisual(ticketEmitido.dni)}</strong>
-                  </div>
-                  <div className="totem-ticket-card__detail-item">
                     <span>Hora de llegada:</span>
                     <strong>
                       {new Date(ticketEmitido.created_at).toLocaleTimeString('es-AR', {
@@ -461,10 +752,6 @@ export default function TotemScreen() {
               </div>
 
               <div className="ticket-modal__details">
-                <div className="ticket-modal__row">
-                  <span className="ticket-modal__row-label">DNI:</span>
-                  <span className="ticket-modal__row-value">{formatearDniVisual(ticketEmitido.dni)}</span>
-                </div>
                 <div className="ticket-modal__row">
                   <span className="ticket-modal__row-label">Motivo de visita:</span>
                   <span className="ticket-modal__row-value">

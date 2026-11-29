@@ -300,6 +300,7 @@ async function publicFetchJson(path, options = {}) {
   const response = await fetch(`${BASE_API_URL}${cleanPath}`, {
     cache: 'no-store',
     ...options,
+    credentials: 'omit',
     headers: {
       'Content-Type': 'application/json',
       ...(options.headers || {})
@@ -380,6 +381,7 @@ export async function fetchMonitorBoxAccessStatusApi() {
 export async function unlockMonitorBoxApi(clave) {
   const response = await fetch(`${BASE_API_URL}/monitores/box/desbloquear-pantalla/`, {
     method: 'POST',
+    credentials: 'omit',
     cache: 'no-store',
     headers: {
       'Content-Type': 'application/json'
@@ -425,6 +427,7 @@ export async function fetchTtsBoxAudioBlob(ticketId, intento = 1, { signal, toke
   const url = `${BASE_API_URL}/monitores/tts/box/?ticket_id=${encodeURIComponent(ticketId)}&intento=${encodeURIComponent(intento)}`
   const response = await fetch(url, {
     method: 'GET',
+    credentials: 'omit',
     cache: 'no-store',
     signal,
     headers: {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import ENVIRONMENT from '../config/enviroment.config'
+import apiClient from '../services/apiClient'
 
 const WS_HEARTBEAT_INTERVAL_MS = 25000
 const RECONNECT_DELAYS_MS = [3000, 6000, 12000, 25000]
@@ -37,6 +38,7 @@ function sendHttpKeepAlivePing(force = false) {
   fetch(`${baseUrl}/auth/ping/`, {
     method: 'GET',
     mode: 'cors',
+    credentials: 'omit',
     cache: 'no-store'
   }).catch(() => {})
 }
@@ -88,53 +90,6 @@ function unregisterKeepAliveSubscriber() {
 }
 
 /**
- * Resuelve el token de sesión desde múltiples fuentes:
- * 1. sessionStorage ('token')
- * 2. localStorage ('token' o 'sgtp_session_token')
- * 3. document.cookie ('sessionid')
- * 4. localStorage ('sgtp_session_user')
- */
-export function resolveSessionToken() {
-  try {
-    const sessToken = sessionStorage.getItem('token')
-    if (sessToken && typeof sessToken === 'string' && sessToken.trim()) {
-      return sessToken.trim()
-    }
-  } catch {
-    // Ignore storage errors
-  }
-
-  try {
-    const localToken = localStorage.getItem('token') || localStorage.getItem('sgtp_session_token')
-    if (localToken && typeof localToken === 'string' && localToken.trim()) {
-      return localToken.trim()
-    }
-  } catch {
-    // Ignore storage errors
-  }
-
-  if (typeof document !== 'undefined' && document.cookie) {
-    const match = document.cookie.match(/(?:^|;\s*)sessionid=([^;]+)/)
-    if (match && match[1]) {
-      return decodeURIComponent(match[1])
-    }
-  }
-
-  try {
-    const sessionUserRaw = localStorage.getItem('sgtp_session_user')
-    if (sessionUserRaw) {
-      const parsed = JSON.parse(sessionUserRaw)
-      if (parsed?.token) return parsed.token
-      if (parsed?.sessionid) return parsed.sessionid
-    }
-  } catch {
-    // Ignore JSON errors
-  }
-
-  return null
-}
-
-/**
  * Normaliza la URL de conexión WebSocket para garantizar la estructura `/ws/<endpoint>`.
  * La URL permanece 100% limpia sin tokens sensibles en la query string.
  *
@@ -175,8 +130,12 @@ export const useWebSocket = (endpointPath = '', options = {}) => {
   const reconnectTimeoutRef = useRef(null)
   const heartbeatIntervalRef = useRef(null)
   const reconnectAttemptRef = useRef(0)
+  const connectionAttemptIdRef = useRef(0)
+  const stoppedOnForbiddenRef = useRef(false)
   const isMountedRef = useRef(true)
+  const connectRef = useRef(null)
   const onMessageCallbackRef = useRef(options.onMessage)
+  const enabled = options.enabled !== false
 
   useEffect(() => {
     onMessageCallbackRef.current = options.onMessage
@@ -189,8 +148,29 @@ export const useWebSocket = (endpointPath = '', options = {}) => {
     }
   }, [])
 
-  const connect = useCallback(() => {
-    if (!isMountedRef.current) return
+  const scheduleReconnect = useCallback(({ wakeUpPing = true } = {}) => {
+    if (!isMountedRef.current || stoppedOnForbiddenRef.current || options.autoReconnect === false) {
+      return
+    }
+    if (wakeUpPing) {
+      triggerWakeUpHttpPing()
+    }
+    const attempt = reconnectAttemptRef.current
+    const delay = RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)]
+    reconnectAttemptRef.current = attempt + 1
+
+    if (reconnectTimeoutRef.current) {
+      clearTimeout(reconnectTimeoutRef.current)
+    }
+    reconnectTimeoutRef.current = setTimeout(() => {
+      if (isMountedRef.current && !stoppedOnForbiddenRef.current) {
+        connectRef.current?.()
+      }
+    }, delay)
+  }, [options.autoReconnect])
+
+  const connect = useCallback(async () => {
+    if (!isMountedRef.current || !enabled || stoppedOnForbiddenRef.current) return
 
     if (!ENVIRONMENT.URL_WS) {
       console.warn('VITE_WS_URL no está configurada. La conexión WebSocket está deshabilitada.')
@@ -205,24 +185,43 @@ export const useWebSocket = (endpointPath = '', options = {}) => {
       reconnectTimeoutRef.current = null
     }
 
+    const attemptId = ++connectionAttemptIdRef.current
+
+    let ticket = null
+    try {
+      const ticketRes = await apiClient.post('/auth/ws-ticket/')
+      ticket = ticketRes?.ticket || null
+    } catch (err) {
+      if (!isMountedRef.current || attemptId !== connectionAttemptIdRef.current) return
+      if (err?.status === 401 || err?.status === 403) {
+        stoppedOnForbiddenRef.current = true
+        setIsConnected(false)
+        setIsAuthenticated(false)
+        return
+      }
+      scheduleReconnect()
+      return
+    }
+
+    if (!isMountedRef.current || attemptId !== connectionAttemptIdRef.current) return
+    if (!ticket) {
+      scheduleReconnect({ wakeUpPing: false })
+      return
+    }
+
     const ws = new WebSocket(fullUrl)
     socketRef.current = ws
 
     ws.onopen = () => {
       if (!isMountedRef.current || socketRef.current !== ws) return
 
-      reconnectAttemptRef.current = 0
       setIsConnected(true)
 
-      // Autenticación por mensaje inicial (In-Band Auth)
-      // El token viaja seguro dentro del socket en lugar de la URL pública
-      const token = resolveSessionToken()
-      if (token) {
-        ws.send(JSON.stringify({
-          type: 'AUTH',
-          token: token
-        }))
-      }
+      // Autenticación por ticket efímero de un solo uso (In-Band Auth)
+      ws.send(JSON.stringify({
+        type: 'AUTH',
+        ticket
+      }))
 
       clearHeartbeat()
       heartbeatIntervalRef.current = setInterval(() => {
@@ -247,6 +246,7 @@ export const useWebSocket = (endpointPath = '', options = {}) => {
 
       // Mensajes de control interno del protocolo
       if (parsedData?.type === 'AUTH_SUCCESS') {
+        reconnectAttemptRef.current = 0
         setIsAuthenticated(true)
         return
       }
@@ -283,26 +283,13 @@ export const useWebSocket = (endpointPath = '', options = {}) => {
 
       // Si el servidor cerró expresamente por permisos (4003 Forbidden), no reintentar en bucle
       if (event.code === 4003) {
+        stoppedOnForbiddenRef.current = true
         console.warn('WebSocket cerrado por falta de permisos (4003 Forbidden). No se reintentará automáticamente.')
         return
       }
 
-      const shouldReconnect = options.autoReconnect !== false
-      if (shouldReconnect) {
-        triggerWakeUpHttpPing()
-        const attempt = reconnectAttemptRef.current
-        const delay = RECONNECT_DELAYS_MS[Math.min(attempt, RECONNECT_DELAYS_MS.length - 1)]
-        reconnectAttemptRef.current = attempt + 1
-
-        if (reconnectTimeoutRef.current) {
-          clearTimeout(reconnectTimeoutRef.current)
-        }
-        reconnectTimeoutRef.current = setTimeout(() => {
-          if (isMountedRef.current) {
-            connect()
-          }
-        }, delay)
-      }
+      // Código 4001 (ticket expirado/inválido) y cierres transitorios: reconectar con backoff obteniendo nuevo ticket
+      scheduleReconnect({ wakeUpPing: event.code !== 4001 })
     }
 
     ws.onerror = () => {
@@ -313,14 +300,23 @@ export const useWebSocket = (endpointPath = '', options = {}) => {
       }
       ws.close()
     }
-  }, [endpointPath, options.autoReconnect, clearHeartbeat])
+  }, [endpointPath, enabled, clearHeartbeat, scheduleReconnect])
+
+  useEffect(() => {
+    connectRef.current = connect
+  }, [connect])
 
   useEffect(() => {
     isMountedRef.current = true
+    stoppedOnForbiddenRef.current = false
+    if (!enabled) {
+      return undefined
+    }
     registerKeepAliveSubscriber()
     connect()
     return () => {
       isMountedRef.current = false
+      connectionAttemptIdRef.current += 1
       clearHeartbeat()
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current)
@@ -333,26 +329,7 @@ export const useWebSocket = (endpointPath = '', options = {}) => {
       }
       unregisterKeepAliveSubscriber()
     }
-  }, [connect, clearHeartbeat])
-
-  // Escuchar cuando el token se resuelva para autenticar de inmediato si el socket ya está conectado
-  useEffect(() => {
-    const handleTokenReady = (event) => {
-      const token = event.detail?.token || resolveSessionToken()
-      if (token && socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-        socketRef.current.send(JSON.stringify({
-          type: 'AUTH',
-          token: token
-        }))
-      }
-    }
-
-    window.addEventListener('auth:token_ready', handleTokenReady)
-    return () => {
-      window.removeEventListener('auth:token_ready', handleTokenReady)
-    }
-  }, [])
-
+  }, [connect, clearHeartbeat, enabled])
 
   const sendMessage = useCallback((payload) => {
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {

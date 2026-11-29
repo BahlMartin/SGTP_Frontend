@@ -7,8 +7,53 @@ import ENVIRONMENT from '../config/enviroment.config'
  */
 
 const BASE_URL = ENVIRONMENT.URL_API.replace(/\/$/, '')
+const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
-async function handleResponse(response, endpoint = '', responseType = null) {
+let csrfBootstrapPromise = null
+
+export function getCookie(name) {
+  if (typeof document === 'undefined' || !document.cookie) return null
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`))
+  return match && match[1] ? decodeURIComponent(match[1]) : null
+}
+
+async function ensureCsrfCookie() {
+  const existing = getCookie('csrftoken')
+  if (existing) return existing
+
+  if (!csrfBootstrapPromise) {
+    csrfBootstrapPromise = (async () => {
+      try {
+        const res = await fetch(`${BASE_URL}/auth/csrf/`, {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store'
+        })
+        let tokenFromCookie = getCookie('csrftoken')
+        if (!tokenFromCookie && res.ok) {
+          try {
+            const contentType = res.headers.get('content-type') || ''
+            if (contentType.includes('application/json')) {
+              const data = await res.json()
+              if (data?.csrfToken) tokenFromCookie = data.csrfToken
+              else if (data?.csrf_token) tokenFromCookie = data.csrf_token
+            }
+          } catch {
+            // Ignorar si la respuesta no tiene JSON
+          }
+        }
+        return tokenFromCookie
+      } finally {
+        csrfBootstrapPromise = null
+      }
+    })()
+  }
+
+  return csrfBootstrapPromise
+}
+
+async function handleResponse(response, endpoint = '', responseType = null, { suppressAuthEvent = false } = {}) {
   const contentType = response.headers.get('content-type') || ''
   const isBinaryContentType =
     contentType.includes('application/pdf') ||
@@ -64,7 +109,7 @@ async function handleResponse(response, endpoint = '', responseType = null) {
         typeof data?.detail === 'string' &&
         data.detail.toLowerCase().includes('credenciales'))
 
-    if (isUnauthenticated && !isAuthEndpoint && typeof window !== 'undefined') {
+    if (isUnauthenticated && !isAuthEndpoint && !suppressAuthEvent && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('auth:unauthorized', { detail: { message: errorMsg } }))
     }
 
@@ -79,7 +124,16 @@ async function handleResponse(response, endpoint = '', responseType = null) {
 
 export async function request(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`
-  const { headers = {}, body, responseType = null, ...customConfig } = options
+  const {
+    headers = {},
+    body,
+    responseType = null,
+    suppressAuthEvent = false,
+    ...customConfig
+  } = options
+
+  const method = String(customConfig.method || 'GET').toUpperCase()
+  const credentials = customConfig.credentials || 'include'
 
   const defaultHeaders = {}
   let processedBody = body
@@ -92,19 +146,49 @@ export async function request(endpoint, options = {}) {
     }
   }
 
+  const finalHeaders = {
+    ...defaultHeaders,
+    ...headers
+  }
+
+  if (MUTATION_METHODS.has(method) && credentials !== 'omit') {
+    const hasCsrfHeader = Object.keys(finalHeaders).some(
+      (key) => key.toLowerCase() === 'x-csrftoken'
+    )
+    if (!hasCsrfHeader) {
+      const csrfToken = getCookie('csrftoken') || (await ensureCsrfCookie())
+      if (csrfToken) {
+        finalHeaders['X-CSRFToken'] = csrfToken
+      }
+    }
+  }
+
   const config = {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
-      ...defaultHeaders,
-      ...headers
-    },
-    body: processedBody,
-    ...customConfig
+    method,
+    credentials,
+    ...customConfig,
+    headers: finalHeaders,
+    body: processedBody
   }
 
   const response = await fetch(url, config)
-  return handleResponse(response, endpoint, responseType)
+  return handleResponse(response, endpoint, responseType, {
+    suppressAuthEvent: suppressAuthEvent || credentials === 'omit'
+  })
+}
+
+export function publicRequest(endpoint, options = {}) {
+  return request(endpoint, {
+    cache: 'no-store',
+    ...options,
+    credentials: 'omit',
+    suppressAuthEvent: true
+  })
+}
+
+export const publicApiClient = {
+  get: (endpoint, options = {}) => publicRequest(endpoint, { ...options, method: 'GET' }),
+  post: (endpoint, body, options = {}) => publicRequest(endpoint, { ...options, method: 'POST', body })
 }
 
 export const apiClient = {

@@ -17,6 +17,8 @@ import {
 } from '../../../../services/monitorService'
 import './MonitorBoxSecurityCard.css'
 
+const MIN_KIOSK_PASSCODE_LENGTH = 8
+
 function formatLockoutTimestamp(value) {
   if (!value) return 'No registrado'
   const parsed = new Date(value)
@@ -44,6 +46,11 @@ export default function MonitorBoxSecurityCard({
   const [showPasscodes, setShowPasscodes] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [passcodeError, setPasscodeError] = useState('')
+  const [isSavingTotemPasscode, setIsSavingTotemPasscode] = useState(false)
+  const [newTotemPasscode, setNewTotemPasscode] = useState('')
+  const [confirmTotemPasscode, setConfirmTotemPasscode] = useState('')
+  const [showTotemPasscodes, setShowTotemPasscodes] = useState(false)
+  const [totemPasscodeError, setTotemPasscodeError] = useState('')
   const isMountedRef = useRef(true)
 
   useEffect(() => {
@@ -76,9 +83,13 @@ export default function MonitorBoxSecurityCard({
   }, [loadSecurityStatus, refreshSignal])
 
   const isBlocked = Boolean(config?.monitor_box_bloqueado)
-  const failedAttempts = Math.min(3, Math.max(0, Number(config?.intentos_fallidos_box || 0)))
+  const maxBoxAttempts = Math.max(1, Number(config?.max_intentos_box || 5))
+  const failedAttempts = Math.min(maxBoxAttempts, Math.max(0, Number(config?.intentos_fallidos_box || 0)))
   const hasPasscodeConfigured =
     (config?.clave_box_configurada ?? config?.clave_configurada) !== false
+  const hasTotemPasscodeConfigured = Boolean(config?.clave_totem_configurada)
+  const totemTokenVersion = Number(config?.token_version_totem || 1)
+  const maxTotemAttempts = Math.max(1, Number(config?.max_intentos_totem || 5))
 
   const handleRestoreMonitorBox = async () => {
     if (isRestoring) return
@@ -115,8 +126,8 @@ export default function MonitorBoxSecurityCard({
     const trimmed = newPasscode.trim()
     const trimmedConfirm = confirmPasscode.trim()
 
-    if (trimmed.length < 4) {
-      setPasscodeError('La nueva clave debe tener al menos 4 caracteres.')
+    if (trimmed.length < MIN_KIOSK_PASSCODE_LENGTH) {
+      setPasscodeError(`La nueva clave debe tener al menos ${MIN_KIOSK_PASSCODE_LENGTH} caracteres.`)
       return
     }
     if (trimmed !== trimmedConfirm) {
@@ -153,6 +164,51 @@ export default function MonitorBoxSecurityCard({
     }
   }
 
+  const handleUpdateTotemPasscode = async (event) => {
+    event.preventDefault()
+    if (isSavingTotemPasscode) return
+
+    const trimmed = newTotemPasscode.trim()
+    const trimmedConfirm = confirmTotemPasscode.trim()
+
+    if (trimmed.length < MIN_KIOSK_PASSCODE_LENGTH) {
+      setTotemPasscodeError(
+        `La clave del Tótem debe tener al menos ${MIN_KIOSK_PASSCODE_LENGTH} caracteres.`
+      )
+      return
+    }
+    if (trimmed !== trimmedConfirm) {
+      setTotemPasscodeError('La confirmación no coincide con la nueva clave del Tótem.')
+      return
+    }
+
+    setTotemPasscodeError('')
+    setErrorMsg('')
+    setIsSavingTotemPasscode(true)
+    try {
+      const updated = await updateMonitorAdminConfigApi({
+        nueva_clave_totem: trimmed
+      })
+      if (!isMountedRef.current) return
+      setConfig((prev) => ({
+        ...(prev || {}),
+        ...(updated && typeof updated === 'object' ? updated : {}),
+        clave_totem_configurada: true
+      }))
+      setNewTotemPasscode('')
+      setConfirmTotemPasscode('')
+      onNotice('Clave del Tótem actualizada correctamente. Los dispositivos deberán autorizarse con la nueva clave.')
+    } catch (err) {
+      if (!isMountedRef.current) return
+      console.error('Error al actualizar clave del Tótem:', err)
+      setTotemPasscodeError(err?.message || 'No se pudo actualizar la clave del Tótem.')
+    } finally {
+      if (isMountedRef.current) {
+        setIsSavingTotemPasscode(false)
+      }
+    }
+  }
+
   return (
     <section
       className="jefa-screen__monitor-sec-card"
@@ -167,10 +223,10 @@ export default function MonitorBoxSecurityCard({
           )}
           <div>
             <h3 className="jefa-screen__monitor-sec-title">
-              Seguridad y Acceso del Monitor de Box
+              Seguridad y Acceso de Pantallas (Monitor de Box y Tótem)
             </h3>
             <p className="jefa-screen__monitor-sec-subtitle">
-              Control de clave de acceso para la pantalla interna de Boxes (muestra nombres de pacientes) y restitución ante bloqueos
+              Control de claves de acceso para Monitor de Boxes y Tótem de autoservicio (mínimo {MIN_KIOSK_PASSCODE_LENGTH} caracteres)
             </p>
           </div>
         </div>
@@ -179,7 +235,7 @@ export default function MonitorBoxSecurityCard({
           type="button"
           className="jefa-screen__monitor-sec-refresh"
           onClick={loadSecurityStatus}
-          disabled={loading || isRestoring || isSavingPasscode}
+          disabled={loading || isRestoring || isSavingPasscode || isSavingTotemPasscode}
         >
           <RefreshCw size={13} className={loading ? 'jefa-screen__monitor-sec-spin' : ''} />
           <span>Actualizar estado</span>
@@ -218,7 +274,7 @@ export default function MonitorBoxSecurityCard({
                 {isBlocked ? (
                   <>
                     <ShieldAlert size={14} />
-                    <span>Bloqueado (3 intentos fallidos)</span>
+                    <span>Bloqueado ({maxBoxAttempts} intentos fallidos)</span>
                   </>
                 ) : (
                   <>
@@ -239,7 +295,7 @@ export default function MonitorBoxSecurityCard({
               <div className="jefa-screen__monitor-sec-metric">
                 <span className="jefa-screen__monitor-sec-metric-label">Intentos fallidos:</span>
                 <strong className="jefa-screen__monitor-sec-metric-value">
-                  {failedAttempts} / 3
+                  {failedAttempts} / {maxBoxAttempts}
                 </strong>
               </div>
 
@@ -292,7 +348,7 @@ export default function MonitorBoxSecurityCard({
                   Definir / Cambiar clave del Monitor de Box
                 </h4>
                 <p className="jefa-screen__monitor-sec-form-desc">
-                  Mínimo 4 caracteres. Al cambiar la clave, se revocan las sesiones activas en pantallas de Box.
+                  Mínimo {MIN_KIOSK_PASSCODE_LENGTH} caracteres. Al cambiar la clave, se revocan las sesiones activas en pantallas de Box.
                 </p>
               </div>
             </div>
@@ -300,7 +356,7 @@ export default function MonitorBoxSecurityCard({
             <div className="jefa-screen__monitor-sec-inputs">
               <div className="jefa-screen__monitor-sec-field">
                 <label htmlFor="monitor-box-nueva-clave" className="jefa-screen__monitor-sec-label">
-                  Nueva clave (mín. 4 caracteres)
+                  Nueva clave (mín. {MIN_KIOSK_PASSCODE_LENGTH} caracteres)
                 </label>
                 <div className="jefa-screen__monitor-sec-input-wrap">
                   <input
@@ -308,7 +364,7 @@ export default function MonitorBoxSecurityCard({
                     type={showPasscodes ? 'text' : 'password'}
                     className="jefa-screen__monitor-sec-input"
                     value={newPasscode}
-                    minLength={4}
+                    minLength={MIN_KIOSK_PASSCODE_LENGTH}
                     autoComplete="new-password"
                     placeholder="Ingresar nueva clave"
                     onChange={(e) => {
@@ -336,7 +392,7 @@ export default function MonitorBoxSecurityCard({
                   type={showPasscodes ? 'text' : 'password'}
                   className="jefa-screen__monitor-sec-input"
                   value={confirmPasscode}
-                  minLength={4}
+                  minLength={MIN_KIOSK_PASSCODE_LENGTH}
                   autoComplete="new-password"
                   placeholder="Repetir nueva clave"
                   onChange={(e) => {
@@ -360,6 +416,132 @@ export default function MonitorBoxSecurityCard({
             >
               <KeyRound size={15} />
               <span>{isSavingPasscode ? 'Guardando clave...' : 'Guardar nueva clave'}</span>
+            </button>
+          </form>
+
+          {/* Estado actual del Tótem */}
+          <div
+            className={`jefa-screen__monitor-sec-status-box ${
+              hasTotemPasscodeConfigured
+                ? 'jefa-screen__monitor-sec-status-box--active'
+                : 'jefa-screen__monitor-sec-status-box--blocked'
+            }`}
+          >
+            <div className="jefa-screen__monitor-sec-status-top">
+              <span
+                className={`jefa-screen__monitor-sec-pill ${
+                  hasTotemPasscodeConfigured
+                    ? 'jefa-screen__monitor-sec-pill--active'
+                    : 'jefa-screen__monitor-sec-pill--warn'
+                }`}
+              >
+                {hasTotemPasscodeConfigured ? (
+                  <>
+                    <CheckCircle2 size={14} />
+                    <span>Tótem configurado</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldAlert size={14} />
+                    <span>Tótem sin clave configurada</span>
+                  </>
+                )}
+              </span>
+            </div>
+
+            <div className="jefa-screen__monitor-sec-metrics">
+              <div className="jefa-screen__monitor-sec-metric">
+                <span className="jefa-screen__monitor-sec-metric-label">Versión de token Tótem:</span>
+                <strong className="jefa-screen__monitor-sec-metric-value">
+                  v{totemTokenVersion}
+                </strong>
+              </div>
+              <div className="jefa-screen__monitor-sec-metric">
+                <span className="jefa-screen__monitor-sec-metric-label">Protección por IP:</span>
+                <strong className="jefa-screen__monitor-sec-metric-value">
+                  Lockout tras {maxTotemAttempts} fallos (15 min)
+                </strong>
+              </div>
+            </div>
+          </div>
+
+          {/* Formulario para definir o rotar la clave del Tótem */}
+          <form className="jefa-screen__monitor-sec-form" onSubmit={handleUpdateTotemPasscode}>
+            <div className="jefa-screen__monitor-sec-form-head">
+              <KeyRound size={17} className="jefa-screen__monitor-sec-form-icon" />
+              <div>
+                <h4 className="jefa-screen__monitor-sec-form-title">
+                  Definir / Rotar clave del Tótem de Autoservicio
+                </h4>
+                <p className="jefa-screen__monitor-sec-form-desc">
+                  Mínimo {MIN_KIOSK_PASSCODE_LENGTH} caracteres. Al rotar la clave, las terminales de Tótem deberán volver a autorizarse.
+                </p>
+              </div>
+            </div>
+
+            <div className="jefa-screen__monitor-sec-inputs">
+              <div className="jefa-screen__monitor-sec-field">
+                <label htmlFor="totem-nueva-clave" className="jefa-screen__monitor-sec-label">
+                  Nueva clave Tótem (mín. {MIN_KIOSK_PASSCODE_LENGTH} caracteres)
+                </label>
+                <div className="jefa-screen__monitor-sec-input-wrap">
+                  <input
+                    id="totem-nueva-clave"
+                    type={showTotemPasscodes ? 'text' : 'password'}
+                    className="jefa-screen__monitor-sec-input"
+                    value={newTotemPasscode}
+                    minLength={MIN_KIOSK_PASSCODE_LENGTH}
+                    autoComplete="new-password"
+                    placeholder="Ingresar clave del Tótem"
+                    onChange={(e) => {
+                      setTotemPasscodeError('')
+                      setNewTotemPasscode(e.target.value)
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="jefa-screen__monitor-sec-eye-btn"
+                    onClick={() => setShowTotemPasscodes((prev) => !prev)}
+                    aria-label={showTotemPasscodes ? 'Ocultar clave del Tótem' : 'Mostrar clave del Tótem'}
+                  >
+                    {showTotemPasscodes ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="jefa-screen__monitor-sec-field">
+                <label htmlFor="totem-confirmar-clave" className="jefa-screen__monitor-sec-label">
+                  Confirmar clave Tótem
+                </label>
+                <input
+                  id="totem-confirmar-clave"
+                  type={showTotemPasscodes ? 'text' : 'password'}
+                  className="jefa-screen__monitor-sec-input"
+                  value={confirmTotemPasscode}
+                  minLength={MIN_KIOSK_PASSCODE_LENGTH}
+                  autoComplete="new-password"
+                  placeholder="Repetir clave del Tótem"
+                  onChange={(e) => {
+                    setTotemPasscodeError('')
+                    setConfirmTotemPasscode(e.target.value)
+                  }}
+                />
+              </div>
+            </div>
+
+            {totemPasscodeError && (
+              <div className="jefa-screen__monitor-sec-form-error" role="alert">
+                {totemPasscodeError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="jefa-screen__monitor-sec-submit-btn"
+              disabled={isSavingTotemPasscode || !newTotemPasscode || !confirmTotemPasscode}
+            >
+              <KeyRound size={15} />
+              <span>{isSavingTotemPasscode ? 'Guardando clave...' : 'Guardar clave del Tótem'}</span>
             </button>
           </form>
         </div>

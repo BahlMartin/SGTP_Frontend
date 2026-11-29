@@ -1,10 +1,11 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useAuth } from './AuthContext'
 import { fetchBoxesApi, updateBoxStateApi, tomarBoxApi } from '../services/boxService'
 import useWebSocket from '../hooks/useWebSocket'
 
 const PUBLIC_SILENT_BOX_PREFIXES = ['/totem', '/kiosco', '/mi-turno', '/monitor']
+const ALLOWED_BOX_ROLES = new Set(['Box', 'Jefa', 'Admin'])
 
 function isPublicSilentRoute(pathname = '') {
   const normalized = String(pathname || '').toLowerCase()
@@ -13,7 +14,7 @@ function isPublicSilentRoute(pathname = '') {
   )
 }
 
-function BoxWebSocketSync({ onRefresh }) {
+function BoxWebSocketSync({ onRefresh, onMessage }) {
   useWebSocket('boxes', {
     onMessage: useCallback(
       (msg) => {
@@ -21,8 +22,9 @@ function BoxWebSocketSync({ onRefresh }) {
         if (['BOX_ATTENDING', 'BOX_UPDATED', 'UPDATE_BOX'].includes(evt)) {
           onRefresh()
         }
+        onMessage?.(msg)
       },
-      [onRefresh]
+      [onRefresh, onMessage]
     )
   })
   return null
@@ -36,41 +38,72 @@ export const BoxContext = createContext({
   setCurrentBoxNumber: () => {},
   changeBoxStatus: async () => {},
   tomarBox: async () => {},
-  refreshBoxes: async () => {}
+  refreshBoxes: async () => {},
+  subscribeBoxMessages: () => () => {}
 })
 
 export const BoxContextProvider = ({ children }) => {
-  const { isLogged } = useAuth()
+  const { isLogged, userData } = useAuth()
   const { pathname } = useLocation()
   const isPublicRoute = isPublicSilentRoute(pathname)
+  const canAccessBoxes = Boolean(
+    isLogged && !isPublicRoute && ALLOWED_BOX_ROLES.has(userData?.rol)
+  )
   const [boxes, setBoxes] = useState([])
   const [boxesLoading, setBoxesLoading] = useState(false)
   const [boxesError, setBoxesError] = useState('')
   const [currentBoxNumber, setCurrentBoxNumber] = useState(1)
+  const boxSubscribersRef = useRef(new Set())
+
+  const subscribeBoxMessages = useCallback((listener) => {
+    if (typeof listener !== 'function') return () => {}
+    boxSubscribersRef.current.add(listener)
+    return () => {
+      boxSubscribersRef.current.delete(listener)
+    }
+  }, [])
+
+  const notifyBoxSubscribers = useCallback((msg) => {
+    boxSubscribersRef.current.forEach((listener) => {
+      try {
+        listener(msg)
+      } catch (err) {
+        console.error('Error en suscriptor WS de boxes:', err)
+      }
+    })
+  }, [])
 
   const refreshBoxes = useCallback(async () => {
+    if (!canAccessBoxes) {
+      setBoxes([])
+      setBoxesError('')
+      setBoxesLoading(false)
+      return []
+    }
     setBoxesLoading(true)
     setBoxesError('')
     try {
       const data = await fetchBoxesApi()
       setBoxes(data)
+      return data
     } catch (error) {
       console.error('Error fetching boxes:', error)
       setBoxesError(error.message || 'No se pudo cargar la lista de boxes.')
+      return []
     } finally {
       setBoxesLoading(false)
     }
-  }, [])
+  }, [canAccessBoxes])
 
   useEffect(() => {
-    if (isLogged && !isPublicRoute) {
+    if (canAccessBoxes) {
       refreshBoxes()
     } else {
       setBoxes([])
       setBoxesError('')
       setBoxesLoading(false)
     }
-  }, [isLogged, isPublicRoute, refreshBoxes])
+  }, [canAccessBoxes, refreshBoxes])
 
   const changeBoxStatus = useCallback(async (boxNumero, nuevoEstado) => {
     try {
@@ -113,10 +146,13 @@ export const BoxContextProvider = ({ children }) => {
         setCurrentBoxNumber,
         changeBoxStatus,
         tomarBox,
-        refreshBoxes
+        refreshBoxes,
+        subscribeBoxMessages
       }}
     >
-      {isLogged && !isPublicRoute && <BoxWebSocketSync onRefresh={refreshBoxes} />}
+      {canAccessBoxes && (
+        <BoxWebSocketSync onRefresh={refreshBoxes} onMessage={notifyBoxSubscribers} />
+      )}
       {children}
     </BoxContext.Provider>
   )

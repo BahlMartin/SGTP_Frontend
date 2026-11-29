@@ -250,119 +250,147 @@ export default function MonitorConfigCard({
   }
 
   const handlePrintQrPoster = () => {
-    const svgString = getSerializedQrSvg()
-    if (!svgString || typeof window === 'undefined') return
+    const svgEl = qrWrapperRef.current?.querySelector('svg')
+    if (!svgEl || typeof window === 'undefined') return
     const printWin = window.open('', '_blank', 'width=760,height=920')
     if (!printWin) {
       setErrorMsg('Permití las ventanas emergentes para imprimir el cartel QR.')
       return
     }
 
-    printWin.document.open()
-    printWin.document.write(`
-      <!doctype html>
-      <html lang="es">
-        <head>
-          <meta charset="utf-8" />
-          <title>Cartel QR - Seguí tu turno</title>
-          <style>
-            * { box-sizing: border-box; }
-            body {
-              margin: 0;
-              padding: 36px;
-              font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-              color: #0f172a;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              min-height: 100vh;
-              background: #ffffff;
-            }
-            .poster {
-              width: 100%;
-              max-width: 560px;
-              border: 3px solid #0284c7;
-              border-radius: 24px;
-              padding: 40px 36px;
-              text-align: center;
-            }
-            .badge {
-              display: inline-block;
-              padding: 6px 14px;
-              border-radius: 999px;
-              background: #e0f2fe;
-              color: #0369a1;
-              font-size: 13px;
-              font-weight: 700;
-              letter-spacing: 0.04em;
-              text-transform: uppercase;
-            }
-            h1 {
-              margin: 18px 0 8px;
-              font-size: 32px;
-              line-height: 1.15;
-            }
-            p {
-              margin: 0 0 26px;
-              color: #475569;
-              font-size: 17px;
-              line-height: 1.45;
-            }
-            .qr-box {
-              display: inline-flex;
-              padding: 20px;
-              border: 2px solid #cbd5e1;
-              border-radius: 20px;
-              background: #ffffff;
-            }
-            .qr-box svg {
-              width: 280px;
-              height: 280px;
-              display: block;
-            }
-            .steps {
-              margin: 24px 0 18px;
-              padding: 16px 20px;
-              border-radius: 14px;
-              background: #f8fafc;
-              text-align: left;
-              font-size: 15px;
-              line-height: 1.6;
-              color: #334155;
-            }
-            .url {
-              font-size: 13px;
-              color: #64748b;
-              word-break: break-all;
-            }
-            @media print {
-              body { padding: 0; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="poster">
-            <span class="badge">Laboratorio · Sala de Espera</span>
-            <h1>Seguí tu turno desde el celular</h1>
-            <p>Escaneá el código QR con la cámara de tu teléfono para ver tu estado en tiempo real y recibir aviso cuando te llamen.</p>
-            <div class="qr-box">${svgString}</div>
-            <div class="steps">
-              <strong>¿Cómo funciona?</strong><br />
-              1. Escaneá este código QR.<br />
-              2. Ingresá el número de tu ticket (ej. <strong>Ext-01</strong>).<br />
-              3. Mantené la pantalla abierta o activá las notificaciones.
-            </div>
-            <div class="url">${miTurnoUrl}</div>
-          </div>
-          <script>
-            window.onload = function () {
-              setTimeout(function () { window.print(); }, 200);
-            };
-          </script>
-        </body>
-      </html>
-    `)
-    printWin.document.close()
+    const doc = printWin.document
+    doc.documentElement.lang = 'es'
+    doc.title = 'Cartel QR - Seguí tu turno'
+
+    const style = doc.createElement('style')
+    style.textContent = `
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 36px;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        color: #0f172a;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        background: #ffffff;
+      }
+      .poster {
+        width: 100%;
+        max-width: 560px;
+        border: 3px solid #0284c7;
+        border-radius: 24px;
+        padding: 40px 36px;
+        text-align: center;
+      }
+      .badge {
+        display: inline-block;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: #e0f2fe;
+        color: #0369a1;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 18px 0 8px;
+        font-size: 32px;
+        line-height: 1.15;
+      }
+      p {
+        margin: 0 0 26px;
+        color: #475569;
+        font-size: 17px;
+        line-height: 1.45;
+      }
+      .qr-box {
+        display: inline-flex;
+        padding: 20px;
+        border: 2px solid #cbd5e1;
+        border-radius: 20px;
+        background: #ffffff;
+      }
+      .qr-box svg {
+        width: 280px;
+        height: 280px;
+        display: block;
+      }
+      .steps {
+        margin: 24px 0 18px;
+        padding: 16px 20px;
+        border-radius: 14px;
+        background: #f8fafc;
+        text-align: left;
+        font-size: 15px;
+        line-height: 1.6;
+        color: #334155;
+      }
+      .url {
+        font-size: 13px;
+        color: #64748b;
+        word-break: break-all;
+      }
+      @media print {
+        body { padding: 0; }
+      }
+    `
+    doc.head.replaceChildren(style)
+
+    const poster = doc.createElement('div')
+    poster.className = 'poster'
+
+    const badge = doc.createElement('span')
+    badge.className = 'badge'
+    badge.textContent = 'Laboratorio · Sala de Espera'
+
+    const heading = doc.createElement('h1')
+    heading.textContent = 'Seguí tu turno desde el celular'
+
+    const intro = doc.createElement('p')
+    intro.textContent =
+      'Escaneá el código QR con la cámara de tu teléfono para ver tu estado en tiempo real y recibir aviso cuando te llamen.'
+
+    const qrBox = doc.createElement('div')
+    qrBox.className = 'qr-box'
+    const clonedSvg = svgEl.cloneNode(true)
+    clonedSvg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    qrBox.appendChild(doc.importNode(clonedSvg, true))
+
+    const steps = doc.createElement('div')
+    steps.className = 'steps'
+    const stepsTitle = doc.createElement('strong')
+    stepsTitle.textContent = '¿Cómo funciona?'
+    steps.appendChild(stepsTitle)
+    steps.appendChild(doc.createElement('br'))
+    steps.appendChild(doc.createTextNode('1. Escaneá este código QR.'))
+    steps.appendChild(doc.createElement('br'))
+    steps.appendChild(doc.createTextNode('2. Ingresá el número de tu ticket (ej. '))
+    const exampleCode = doc.createElement('strong')
+    exampleCode.textContent = 'Ext-01'
+    steps.appendChild(exampleCode)
+    steps.appendChild(doc.createTextNode(').'))
+    steps.appendChild(doc.createElement('br'))
+    steps.appendChild(doc.createTextNode('3. Mantené la pantalla abierta o activá las notificaciones.'))
+
+    const urlEl = doc.createElement('div')
+    urlEl.className = 'url'
+    urlEl.textContent = miTurnoUrl
+
+    poster.append(badge, heading, intro, qrBox, steps, urlEl)
+    doc.body.replaceChildren(poster)
+
+    const triggerPrint = () => {
+      printWin.focus()
+      printWin.print()
+    }
+    if (doc.readyState === 'complete') {
+      setTimeout(triggerPrint, 200)
+    } else {
+      printWin.addEventListener('load', () => setTimeout(triggerPrint, 200), { once: true })
+    }
   }
 
   return (

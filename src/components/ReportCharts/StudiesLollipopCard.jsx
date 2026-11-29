@@ -45,7 +45,7 @@ export default function StudiesLollipopCard({
 
   const total = sorted.reduce((sum, item) => sum + item.value, 0);
   const max = sorted[0]?.value || 1;
-  const isEmpty = !error && total === 0;
+  const isEmpty = !error && !loading && total === 0;
   const scrolls = sorted.length > scrollAfter;
 
   return (

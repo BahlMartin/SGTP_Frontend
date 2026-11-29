@@ -15,7 +15,6 @@ import {
   ADMISSION_STATE_CHANGED_EVENT
 } from '../../hooks/useAdmissionForm'
 import { useTodayTickets } from '../../hooks/useTodayTickets'
-import { useWebSocket } from '../../hooks/useWebSocket'
 import receptionService, {
   reservarNumeroManualApi,
   liberarReservaManualApi
@@ -88,8 +87,8 @@ function formatNotificationPatient(notif) {
 
 function readStoredActiveTurno() {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return null
-    const raw = window.localStorage.getItem(ADMISSION_ACTIVE_TURNO_STORAGE_KEY)
+    if (typeof window === 'undefined' || !window.sessionStorage) return null
+    const raw = window.sessionStorage.getItem(ADMISSION_ACTIVE_TURNO_STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     return parsed && typeof parsed === 'object' ? parsed : null
@@ -100,6 +99,9 @@ function readStoredActiveTurno() {
 
 function clearStoredActiveTurno() {
   try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.removeItem(ADMISSION_ACTIVE_TURNO_STORAGE_KEY)
+    }
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(ADMISSION_ACTIVE_TURNO_STORAGE_KEY)
     }
@@ -176,7 +178,13 @@ const ADMISSION_FIELD_FOCUS_ORDER = [
  * la búsqueda rápida de pacientes, el historial de últimos ingresos y los modales de asistencia.
  */
 export default function AdmisionScreen() {
-  const { createTicket, tickets, refreshTickets, loading } = useTriageQueue()
+  const {
+    createTicket,
+    tickets,
+    refreshTickets,
+    loading,
+    subscribeTicketMessages
+  } = useTriageQueue()
   const { userData } = useAuth()
 
   const {
@@ -326,12 +334,12 @@ export default function AdmisionScreen() {
     return () => document.removeEventListener('mousedown', handleOutsideClick)
   }, [isNotificationsOpen])
 
-  // Sincronizar el turno activo en atención en localStorage y notificar a Navbar
+  // Sincronizar el turno activo en atención en sessionStorage y notificar a Navbar
   useEffect(() => {
     try {
-      if (typeof window !== 'undefined' && window.localStorage) {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
         if (activeReceptionTurnoId || activeReceptionTurno) {
-          window.localStorage.setItem(
+          window.sessionStorage.setItem(
             ADMISSION_ACTIVE_TURNO_STORAGE_KEY,
             JSON.stringify({
               activeReceptionTurnoId: activeReceptionTurnoId || activeReceptionTurno?.id || null,
@@ -340,8 +348,11 @@ export default function AdmisionScreen() {
             })
           )
         } else {
-          window.localStorage.removeItem(ADMISSION_ACTIVE_TURNO_STORAGE_KEY)
+          window.sessionStorage.removeItem(ADMISSION_ACTIVE_TURNO_STORAGE_KEY)
         }
+      }
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(ADMISSION_ACTIVE_TURNO_STORAGE_KEY)
       }
     } catch (error) {
       console.warn('No se pudo persistir el turno activo de admisión:', error)
@@ -743,7 +754,9 @@ export default function AdmisionScreen() {
     [refreshTickets, fetchReceptionQueue]
   )
 
-  useWebSocket('tickets', { onMessage: handleTicketWsMessage })
+  useEffect(() => {
+    return subscribeTicketMessages(handleTicketWsMessage)
+  }, [subscribeTicketMessages, handleTicketWsMessage])
 
   const formattedSequence =
     formData.numeroLlamado && formData.numeroLlamado.trim()

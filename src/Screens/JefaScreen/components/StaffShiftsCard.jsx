@@ -8,6 +8,7 @@ import './StaffShiftsCard.css'
 export default function StaffShiftsCard({
   staffList = [],
   currentUserRole,
+  currentUserId = null,
   onOpenAddStaff,
   onAuthorizeOvertime,
   onToggleShift,
@@ -145,71 +146,95 @@ export default function StaffShiftsCard({
 
                   {/* Columna 7: Acciones */}
                   <td className="jefa-screen__shift-actions">
-                    {staffMember.rol !== 'Jefa' && staffMember.activo && (onAuthorizeOvertime || onToggleShift) && (
-                      <button
-                        className="jefa-screen__btn-action-icon-only jefa-screen__btn-action-icon-only--enable"
-                        title="Autorizar horario excepcional"
-                        aria-label={`Autorizar horario excepcional para ${staffMember.nombre}`}
-                        onClick={() =>
-                          onAuthorizeOvertime
-                            ? onAuthorizeOvertime(staffMember)
-                            : onToggleShift(staffMember.id)
-                        }
-                      >
-                        <Clock3 className="jefa-screen__btn-action-icon" />
-                      </button>
-                    )}
-                    {staffMember.cant_intentos >= 3 && onUnlockStaff && (
-                      <button
-                        className="jefa-screen__btn-toggle-shift jefa-screen__btn-toggle-shift--enable"
-                        title="Desbloquear cuenta por intentos fallidos"
-                        aria-label={`Desbloquear a ${staffMember.nombre}`}
-                        onClick={() => onUnlockStaff(staffMember.id)}
-                      >
-                        <Unlock className="jefa-screen__btn-action-icon" />
-                        <span>Desbloquear</span>
-                      </button>
-                    )}
-                    {!staffMember.activo && onReactivateStaff && (
-                      <button
-                        className="jefa-screen__btn-toggle-shift jefa-screen__btn-toggle-shift--enable"
-                        title="Reactivar usuario"
-                        aria-label={`Reactivar a ${staffMember.nombre}`}
-                        onClick={() => onReactivateStaff(staffMember.id)}
-                      >
-                        <RotateCcw className="jefa-screen__btn-action-icon" />
-                        <span>Reactivar</span>
-                      </button>
-                    )}
-                    {(currentUserRole === 'Admin' ||
-                      (currentUserRole === 'Jefa' &&
-                        staffMember.rol !== 'Admin' &&
-                        staffMember.rol !== 'Jefa')) && (
-                      <>
-                        {onEditStaff && (
-                          <button
-                            className="jefa-screen__btn-edit-staff"
-                            title="Editar datos y horario"
-                            aria-label={`Editar datos de ${staffMember.nombre}`}
-                            onClick={() => onEditStaff(staffMember)}
-                          >
-                            <Pencil className="jefa-screen__btn-delete-icon" />
-                          </button>
-                        )}
-                        {staffMember.activo && onDeleteStaff && (
-                          <button
-                            className="jefa-screen__btn-delete-staff"
-                            title="Eliminar personal"
-                            aria-label={`Eliminar a ${staffMember.nombre}`}
-                            onClick={() =>
-                              onDeleteStaff(staffMember.id, staffMember.nombre, staffMember.rol)
-                            }
-                          >
-                            <Trash2 className="jefa-screen__btn-delete-icon" />
-                          </button>
-                        )}
-                      </>
-                    )}
+                    {(() => {
+                      const actorRoleNorm = String(currentUserRole || '').trim().toLowerCase()
+                      const targetRoleNorm = String(staffMember.rol || '').trim().toLowerCase()
+                      const targetId = staffMember.id_personal ?? staffMember.id ?? null
+                      const isSelf = Boolean(
+                        currentUserId != null &&
+                          targetId != null &&
+                          Number(currentUserId) === Number(targetId)
+                      )
+                      const isSuperiorRole = targetRoleNorm === 'admin' || targetRoleNorm === 'jefa'
+                      const canManageTarget =
+                        actorRoleNorm === 'admin' || (actorRoleNorm === 'jefa' && !isSuperiorRole)
+
+                      return (
+                        <>
+                          {!isSuperiorRole &&
+                            staffMember.activo &&
+                            canManageTarget &&
+                            (onAuthorizeOvertime || onToggleShift) && (
+                              <button
+                                className="jefa-screen__btn-action-icon-only jefa-screen__btn-action-icon-only--enable"
+                                title="Autorizar horario excepcional"
+                                aria-label={`Autorizar horario excepcional para ${staffMember.nombre}`}
+                                onClick={() =>
+                                  onAuthorizeOvertime
+                                    ? onAuthorizeOvertime(staffMember)
+                                    : onToggleShift(staffMember.id)
+                                }
+                              >
+                                <Clock3 className="jefa-screen__btn-action-icon" />
+                              </button>
+                            )}
+                          {staffMember.cant_intentos >= 3 &&
+                            onUnlockStaff &&
+                            !isSelf &&
+                            canManageTarget && (
+                              <button
+                                className="jefa-screen__btn-toggle-shift jefa-screen__btn-toggle-shift--enable"
+                                title="Desbloquear cuenta por intentos fallidos"
+                                aria-label={`Desbloquear a ${staffMember.nombre}`}
+                                onClick={() => onUnlockStaff(staffMember.id)}
+                              >
+                                <Unlock className="jefa-screen__btn-action-icon" />
+                                <span>Desbloquear</span>
+                              </button>
+                            )}
+                          {!staffMember.activo &&
+                            onReactivateStaff &&
+                            !isSelf &&
+                            canManageTarget && (
+                              <button
+                                className="jefa-screen__btn-toggle-shift jefa-screen__btn-toggle-shift--enable"
+                                title="Reactivar usuario"
+                                aria-label={`Reactivar a ${staffMember.nombre}`}
+                                onClick={() => onReactivateStaff(staffMember.id)}
+                              >
+                                <RotateCcw className="jefa-screen__btn-action-icon" />
+                                <span>Reactivar</span>
+                              </button>
+                            )}
+                          {canManageTarget && (
+                            <>
+                              {onEditStaff && (
+                                <button
+                                  className="jefa-screen__btn-edit-staff"
+                                  title="Editar datos y horario"
+                                  aria-label={`Editar datos de ${staffMember.nombre}`}
+                                  onClick={() => onEditStaff(staffMember)}
+                                >
+                                  <Pencil className="jefa-screen__btn-delete-icon" />
+                                </button>
+                              )}
+                              {staffMember.activo && !isSelf && onDeleteStaff && (
+                                <button
+                                  className="jefa-screen__btn-delete-staff"
+                                  title="Eliminar personal"
+                                  aria-label={`Eliminar a ${staffMember.nombre}`}
+                                  onClick={() =>
+                                    onDeleteStaff(staffMember.id, staffMember.nombre, staffMember.rol)
+                                  }
+                                >
+                                  <Trash2 className="jefa-screen__btn-delete-icon" />
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </>
+                      )
+                    })()}
                   </td>
                 </tr>
               )

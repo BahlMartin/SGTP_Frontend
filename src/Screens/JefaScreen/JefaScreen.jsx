@@ -509,6 +509,7 @@ export default function JefaScreen() {
               <StaffShiftsCard
                 staffList={staffList}
                 currentUserRole={userData?.rol}
+                currentUserId={userData?.id_personal || userData?.id}
                 onOpenAddStaff={() => setShowAddStaffModal(true)}
                 onAuthorizeOvertime={setStaffForOvertime}
                 onToggleShift={handleToggleShift}
@@ -626,6 +627,7 @@ export default function JefaScreen() {
               <StaffShiftsCard
                 staffList={staffList}
                 currentUserRole={userData?.rol}
+                currentUserId={userData?.id_personal || userData?.id}
                 onOpenAddStaff={() => setShowAddStaffModal(true)}
                 onAuthorizeOvertime={setStaffForOvertime}
                 onToggleShift={handleToggleShift}

@@ -13,7 +13,8 @@ export function useTecnicoBox() {
     setCurrentBoxNumber,
     changeBoxStatus,
     tomarBox,
-    refreshBoxes
+    refreshBoxes,
+    subscribeBoxMessages
   } = useBox()
   const {
     waitingQueue,
@@ -21,7 +22,8 @@ export function useTecnicoBox() {
     callNextPatient,
     finishAttention,
     updateBoxStudies,
-    refreshTickets
+    refreshTickets,
+    subscribeQueueMessages
   } = useTriageQueue()
   const { userData } = useAuth()
   const { notice: feedbackMsg, showNotice: showNotification, clearNotice } = useFeedbackNotice(4000)
@@ -262,6 +264,8 @@ export function useTecnicoBox() {
     toggleStudyCheck,
     handleSelectAllStudies,
     showNotification,
-    clearNotice
+    clearNotice,
+    subscribeBoxMessages,
+    subscribeQueueMessages
   }
 }

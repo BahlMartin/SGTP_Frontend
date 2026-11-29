@@ -1,9 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useRef, useState } from 'react'
 import { CheckCircle2, AlertCircle } from 'lucide-react'
 import Navbar from '../../components/Navbar/Navbar'
 import { useAuth } from '../../context/AuthContext'
 import { useSecretariaReport } from '../../hooks/useSecretariaReport'
-import { fetchTicketsApi } from '../../services/ticketService'
 import SecretariaJornadaBar from './components/SecretariaJornadaBar/SecretariaJornadaBar'
 import SendReportEmailModal from './components/SendReportEmailModal/SendReportEmailModal'
 import SecretariaKpiGrid from './components/SecretariaKpiGrid/SecretariaKpiGrid'
@@ -19,8 +18,6 @@ import { useWebSocket } from '../../hooks/useWebSocket'
 
 export default function SecretariaScreen() {
   const { userData } = useAuth()
-  const [reportTickets, setReportTickets] = useState(null)
-  const [reportTicketsError, setReportTicketsError] = useState('')
   const {
     staffList,
     loadingStaff,
@@ -31,21 +28,6 @@ export default function SecretariaScreen() {
   } = useStaffManagement()
 
   const [isThirdPartyEmailModalOpen, setIsThirdPartyEmailModalOpen] = useState(false)
-
-  const refreshReportTickets = useCallback(async () => {
-    try {
-      const loadedTickets = await fetchTicketsApi()
-      setReportTickets(loadedTickets)
-      setReportTicketsError('')
-    } catch (err) {
-      console.error('Error al cargar tickets para la distribución por triage:', err)
-      setReportTicketsError('No se pudieron cargar los tickets para calcular la distribución por triage.')
-    }
-  }, [])
-
-  useEffect(() => {
-    refreshReportTickets()
-  }, [refreshReportTickets])
 
   const {
     jornadaDate,
@@ -59,13 +41,15 @@ export default function SecretariaScreen() {
     clearEmailError,
     isSendingEmail,
     metrics,
+    loadingMetrics,
+    metricsError,
     attendedTickets,
     handleExportPdf,
     handleExportExcel,
     handleSendEmail,
     showNotice,
     refreshMetrics
-  } = useSecretariaReport({ userData, tickets: reportTickets })
+  } = useSecretariaReport({ userData })
 
   const handleUnlockStaff = (staffMemberId) => {
     unlockStaff(staffMemberId, showNotice)
@@ -89,21 +73,11 @@ export default function SecretariaScreen() {
       const isRelevant = [
         'REALTIME_METRICS_UPDATED',
         'REFRESH_REPORTS',
-        'TICKET_CREATED',
-        'NEW_TICKET',
-        'TICKET_UPDATED',
-        'TICKET_LLAMADO',
-        'reporte_actualizado',
-        'RECEPTION_UPDATED',
-        'TURNO_CREATED',
-        'TURNO_CALLED',
-        'TURNO_CANCELLED',
-        'TURNO_FINALIZED'
+        'reporte_actualizado'
       ].includes(evt)
 
       if (!isRelevant) return
 
-      refreshReportTickets()
       const today = getTodayLocalDateString()
       const endDate = jornadaEndDate || jornadaDate
       if (today >= jornadaDate && today <= endDate) {
@@ -114,12 +88,11 @@ export default function SecretariaScreen() {
         }
       }
     },
-    [jornadaDate, jornadaEndDate, refreshMetrics, refreshReportTickets, loadStaff]
+    [jornadaDate, jornadaEndDate, refreshMetrics, loadStaff]
   )
 
-  // Implementación de WebSocket para actualización de métricas en tiempo real
+  // Implementación de WebSocket exclusivo de reportes para actualización de métricas en tiempo real
   useWebSocket('reportes', { onMessage: handleWsEvent })
-  useWebSocket('tickets', { onMessage: handleWsEvent })
 
   return (
     <div className="secretaria-screen">
@@ -180,18 +153,24 @@ export default function SecretariaScreen() {
           criticos={metrics.criticos}
         />
 
-        <TimeSlotsCard franjasHorarias={metrics.franjasHorarias} />
+        <TimeSlotsCard franjasHorarias={metrics.franjasHorarias} error={Boolean(metricsError)} />
 
         <div className="secretaria-screen__study-summaries">
           <StudiesLollipopCard
             items={metrics.resumenEstudiosRealizadosPorSeccion ?? []}
-            loading={reportTickets === null && !reportTicketsError}
-            error={Boolean(reportTicketsError) || !Array.isArray(metrics.resumenEstudiosRealizadosPorSeccion)}
+            loading={loadingMetrics && !metricsError}
+            error={
+              Boolean(metricsError) ||
+              (!loadingMetrics && !Array.isArray(metrics.resumenEstudiosRealizadosPorSeccion))
+            }
           />
           <StudiesSamplesBarsCard
             items={metrics.resumenEstudiosRealizadosPorMuestra ?? []}
-            loading={reportTickets === null && !reportTicketsError}
-            error={Boolean(reportTicketsError) || !Array.isArray(metrics.resumenEstudiosRealizadosPorMuestra)}
+            loading={loadingMetrics && !metricsError}
+            error={
+              Boolean(metricsError) ||
+              (!loadingMetrics && !Array.isArray(metrics.resumenEstudiosRealizadosPorMuestra))
+            }
           />
         </div>
 
@@ -200,9 +179,9 @@ export default function SecretariaScreen() {
           slaTriage={metrics.slaTriage}
           franjasHorarias={metrics.franjasHorarias}
           attendedTickets={attendedTickets}
-          loading={reportTickets === null && !reportTicketsError}
-          error={Boolean(reportTicketsError)}
-          errorMessage={reportTicketsError}
+          loading={loadingMetrics && !metricsError}
+          error={Boolean(metricsError)}
+          errorMessage={metricsError}
         />
 
         <section className="secretaria-screen__security-section" aria-labelledby="secretaria-security-title">

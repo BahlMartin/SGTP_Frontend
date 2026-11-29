@@ -10,7 +10,6 @@ import PatientInAttentionCard from './components/PatientInAttentionCard/PatientI
 import MultiboxQueueCard from './components/MultiboxQueueCard/MultiboxQueueCard'
 import TicketModal from '../../components/TicketModal/TicketModal'
 import './TecnicoBoxScreen.css'
-import { useWebSocket } from '../../hooks/useWebSocket'
 
 const SECONDARY_PANELS = [
   { id: 'control', label: 'Panel de control de box', icon: Tv },
@@ -51,7 +50,9 @@ export default function TecnicoBoxScreen() {
     toggleStudyCheck,
     handleSelectAllStudies,
     handleCallSpecificPatient,
-    showNotification
+    showNotification,
+    subscribeBoxMessages,
+    subscribeQueueMessages
   } = useTecnicoBox()
 
   const [isRecallingPatient, setIsRecallingPatient] = useState(false)
@@ -192,21 +193,27 @@ export default function TecnicoBoxScreen() {
     (panel) => panel.id === activeSecondaryPanel
   )
 
-  // Implementación de WebSocket
-  const { lastMessage: wsQueueMessage } = useWebSocket('ws/queue')
-  const { lastMessage: wsBoxMessage } = useWebSocket('ws/boxes')
-
+  // Suscripción a eventos WS centralizados (sin abrir sockets duplicados)
   useEffect(() => {
-    const qEvt = wsQueueMessage?.event || wsQueueMessage?.action
-    const bEvt = wsBoxMessage?.event || wsBoxMessage?.action
-    if (
-      ['QUEUE_UPDATED', 'TICKET_CREATED', 'NEW_TICKET', 'TICKET_LLAMADO'].includes(qEvt) ||
-      ['BOX_ATTENDING', 'BOX_UPDATED', 'UPDATE_BOX'].includes(bEvt)
-    ) {
-      refreshBoxes()
-      refreshTickets()
+    const unsubQueue = subscribeQueueMessages((msg) => {
+      const qEvt = msg?.event || msg?.action
+      if (['QUEUE_UPDATED', 'TICKET_CREATED', 'NEW_TICKET', 'TICKET_LLAMADO'].includes(qEvt)) {
+        refreshBoxes()
+        refreshTickets()
+      }
+    })
+    const unsubBox = subscribeBoxMessages((msg) => {
+      const bEvt = msg?.event || msg?.action
+      if (['BOX_ATTENDING', 'BOX_UPDATED', 'UPDATE_BOX'].includes(bEvt)) {
+        refreshBoxes()
+        refreshTickets()
+      }
+    })
+    return () => {
+      unsubQueue()
+      unsubBox()
     }
-  }, [wsQueueMessage, wsBoxMessage, refreshBoxes, refreshTickets])
+  }, [subscribeQueueMessages, subscribeBoxMessages, refreshBoxes, refreshTickets])
 
   return (
     <div className="box-screen">

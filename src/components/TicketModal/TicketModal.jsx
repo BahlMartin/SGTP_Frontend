@@ -107,7 +107,8 @@ const getPrintedStudiesStorageKey = (ticketId) => `sgtp_admision_printed_labels_
 
 const readLegacyPrintedIds = (storageKey) => {
   try {
-    const stored = window.localStorage.getItem(storageKey)
+    if (typeof window === 'undefined' || !window.sessionStorage) return []
+    const stored = window.sessionStorage.getItem(storageKey)
     const parsed = stored ? JSON.parse(stored) : []
     return Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : []
   } catch {
@@ -236,7 +237,12 @@ export default function TicketModal({
           ...new Set([...legacyPrintedIds, ...legacyOnlyStudies.map((study) => study.id)])
         ]
         try {
-          window.localStorage.setItem(printedStudiesStorageKey, JSON.stringify(updatedLegacyIds))
+          if (typeof window !== 'undefined' && window.sessionStorage) {
+            window.sessionStorage.setItem(printedStudiesStorageKey, JSON.stringify(updatedLegacyIds))
+          }
+          if (typeof window !== 'undefined' && window.localStorage) {
+            window.localStorage.removeItem(printedStudiesStorageKey)
+          }
         } catch {
           // Ignorar errores de almacenamiento local en fallback legacy
         }

@@ -78,6 +78,7 @@ export default function RecipeAiRedactionEditor({
     Array.isArray(initialRedactionRects) ? initialRedactionRects : []
   )
   const [dragDraft, setDragDraft] = useState(null)
+  const [privacyConfirmed, setPrivacyConfirmed] = useState(false)
 
   useEffect(() => {
     if (!imageSrc) return undefined
@@ -277,11 +278,11 @@ export default function RecipeAiRedactionEditor({
     cropRect.x === 0 && cropRect.y === 0 && cropRect.w === 1 && cropRect.h === 1
 
   const handleConfirmClick = () => {
-    if (!loadedImg || isSubmitting) return
+    if (!loadedImg || isSubmitting || !privacyConfirmed) return
     const finalUrl =
       previewDataUrl || buildSanitizedContextualDataUrl(loadedImg, cropRect, redactionBoxes)
     if (finalUrl) {
-      onConfirm(finalUrl)
+      onConfirm(finalUrl, { cropRect, redactionBoxes })
     }
   }
 
@@ -450,6 +451,23 @@ export default function RecipeAiRedactionEditor({
         </div>
       </div>
 
+      <div className="ocr-ai-editor__privacy-confirm">
+        <p className="ocr-ai-editor__external-notice">
+          Aviso: La imagen recortada y los renglones visibles no tapados se enviarán a un servicio externo de IA (Google Gemini) para su transcripción.
+        </p>
+        <label className="ocr-ai-editor__confirm-checkbox">
+          <input
+            type="checkbox"
+            checked={privacyConfirmed}
+            onChange={(e) => setPrivacyConfirmed(e.target.checked)}
+            disabled={isSubmitting}
+          />
+          <span>
+            Confirmo que los datos personales del paciente (nombre, DNI, obra social) y la firma/sello médico fueron recortados o tapados.
+          </span>
+        </label>
+      </div>
+
       <div className="ocr-modal__privacy-guard-actions">
         <button
           type="button"
@@ -462,7 +480,7 @@ export default function RecipeAiRedactionEditor({
         <button
           type="button"
           className="ocr-modal__ai-batch-btn"
-          disabled={!loadedImg || isSubmitting}
+          disabled={!loadedImg || isSubmitting || !privacyConfirmed}
           onClick={handleConfirmClick}
         >
           <Sparkles size={14} />

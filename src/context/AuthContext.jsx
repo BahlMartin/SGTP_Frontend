@@ -1,20 +1,51 @@
 import { createContext, useState, useEffect, useCallback, useContext } from 'react'
 import { loginApi, logoutApi, fetchCurrentSessionApi } from '../services/authService'
-import { normalizePersonFields } from '../utils/personName.utils'
 
-const STORAGE_KEY = 'sgtp_session_user'
-const TOKEN_KEY = 'token'
+const SESSION_INDICATOR_KEY = 'sgtp_session_active'
+const LEGACY_SESSION_KEYS = ['sgtp_session_user', 'token', 'sgtp_session_token']
 const ADMISSION_DRAFT_KEY = 'sgtp_admision_form_draft'
 const ADMISSION_ACTIVE_TURNO_KEY = 'sgtp_admision_active_turno'
+const ADMISSION_PRINTED_LABELS_PREFIX = 'sgtp_admision_printed_labels_'
 const ADMISSION_STATE_CHANGED_EVENT = 'sgtp:admision_state_changed'
+
+function removePrefixedKeys(storage, prefix) {
+  if (!storage) return
+  try {
+    for (let i = storage.length - 1; i >= 0; i -= 1) {
+      const key = storage.key(i)
+      if (key && key.startsWith(prefix)) {
+        storage.removeItem(key)
+      }
+    }
+  } catch {
+    // Ignorar errores de acceso a storage
+  }
+}
+
+function cleanupLegacyStorageKeys() {
+  try {
+    for (const key of LEGACY_SESSION_KEYS) {
+      localStorage.removeItem(key)
+      sessionStorage.removeItem(key)
+    }
+  } catch {
+    // Ignorar errores de acceso a storage
+  }
+}
 
 function clearLocalSessionData() {
   try {
-    localStorage.removeItem(STORAGE_KEY)
-    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(SESSION_INDICATOR_KEY)
+    cleanupLegacyStorageKeys()
+
+    sessionStorage.removeItem(ADMISSION_DRAFT_KEY)
+    sessionStorage.removeItem(ADMISSION_ACTIVE_TURNO_KEY)
     localStorage.removeItem(ADMISSION_DRAFT_KEY)
     localStorage.removeItem(ADMISSION_ACTIVE_TURNO_KEY)
-    sessionStorage.removeItem(TOKEN_KEY)
+
+    removePrefixedKeys(sessionStorage, ADMISSION_PRINTED_LABELS_PREFIX)
+    removePrefixedKeys(localStorage, ADMISSION_PRINTED_LABELS_PREFIX)
+
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event(ADMISSION_STATE_CHANGED_EVENT))
     }
@@ -25,76 +56,89 @@ function clearLocalSessionData() {
 
 export const AuthContext = createContext({
   isLogged: false,
+  isAuthLoading: true,
   userData: null,
   login: async () => {},
   logout: async () => {}
 })
 
 export const AuthContextProvider = ({ children }) => {
-  const [userData, setUserData] = useState(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      return stored ? normalizePersonFields(JSON.parse(stored)) : null
-    } catch {
+  const [userData, setUserData] = useState(null)
+  const [isLogged, setIsLogged] = useState(false)
+  const [isAuthLoading, setIsAuthLoading] = useState(true)
+
+  const syncSessionFromBackend = useCallback(async () => {
+    const res = await fetchCurrentSessionApi()
+    if (res && !res.unauthenticated && res.user) {
+      setUserData(res.user)
+      setIsLogged(true)
+      try {
+        cleanupLegacyStorageKeys()
+        localStorage.setItem(SESSION_INDICATOR_KEY, '1')
+      } catch (e) {
+        console.warn('No se pudo actualizar el indicador de sesión UI:', e)
+      }
+      return res.user
+    }
+
+    if (res?.unauthenticated) {
+      setUserData(null)
+      setIsLogged(false)
+      clearLocalSessionData()
       return null
     }
-  })
-  const [isLogged, setIsLogged] = useState(() => {
-    return Boolean(localStorage.getItem(STORAGE_KEY))
-  })
 
-  // Sincronizar y rehidratar token de sesión en arranque
+    // Fallo de red transitorio: no asumir sesión autenticada en memoria
+    setUserData(null)
+    setIsLogged(false)
+    return null
+  }, [])
+
+  // Consultar siempre GET /auth/session/ al montar para rehidratar userData en memoria
   useEffect(() => {
-    // Si ya existe en localStorage pero no en sessionStorage, copiarlo
-    const localToken = localStorage.getItem(TOKEN_KEY)
-    if (localToken && !sessionStorage.getItem(TOKEN_KEY)) {
-      sessionStorage.setItem(TOKEN_KEY, localToken)
-    }
+    let isMounted = true
+    cleanupLegacyStorageKeys()
 
-    // Si el usuario está marcado como logueado o tiene cookie de sesión, recuperar token fresco del backend
-    if (isLogged || localToken || (typeof document !== 'undefined' && document.cookie.includes('sessionid'))) {
-      fetchCurrentSessionApi().then((res) => {
-        if (res && res.token) {
-          sessionStorage.setItem(TOKEN_KEY, res.token)
-          localStorage.setItem(TOKEN_KEY, res.token)
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('auth:token_ready', { detail: { token: res.token } }))
-          }
-        }
-      }).catch(() => {
-        // Ignorar fallos de red silenciosos al verificar sesión
+    syncSessionFromBackend()
+      .catch(() => {
+        if (!isMounted) return
+        setUserData(null)
+        setIsLogged(false)
       })
-    }
-  }, [isLogged])
+      .finally(() => {
+        if (isMounted) {
+          setIsAuthLoading(false)
+        }
+      })
 
+    return () => {
+      isMounted = false
+    }
+  }, [syncSessionFromBackend])
 
   useEffect(() => {
     const handleUnauthorized = () => {
       setUserData(null)
       setIsLogged(false)
+      setIsAuthLoading(false)
       clearLocalSessionData()
     }
 
     const handleStorageChange = (event) => {
-      if (event.key !== STORAGE_KEY && event.key !== null) return
+      if (event.key !== SESSION_INDICATOR_KEY && event.key !== null) return
 
       if (!event.newValue) {
         setUserData(null)
         setIsLogged(false)
+        clearLocalSessionData()
         return
       }
 
-      try {
-        const nextUserData = normalizePersonFields(JSON.parse(event.newValue))
-        if (!nextUserData || typeof nextUserData !== 'object' || !nextUserData.id) {
-          throw new Error('Los datos de sesión no contienen un usuario válido.')
-        }
-        setUserData(nextUserData)
-        setIsLogged(true)
-      } catch (error) {
-        console.error('No se pudo sincronizar la sesión entre pestañas:', error)
-        setUserData(null)
-        setIsLogged(false)
+      if (event.newValue === '1') {
+        syncSessionFromBackend().catch(() => {
+          setUserData(null)
+          setIsLogged(false)
+        })
       }
     }
 
@@ -104,23 +148,18 @@ export const AuthContextProvider = ({ children }) => {
       window.removeEventListener('auth:unauthorized', handleUnauthorized)
       window.removeEventListener('storage', handleStorageChange)
     }
-  }, [])
+  }, [syncSessionFromBackend])
 
   const login = useCallback(async (email, password) => {
     const res = await loginApi(email, password)
     setUserData(res.user)
     setIsLogged(true)
+    setIsAuthLoading(false)
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(res.user))
-      
-      // Guardar el token en sessionStorage y localStorage
-      if (res.token) {
-        sessionStorage.setItem(TOKEN_KEY, res.token)
-        localStorage.setItem(TOKEN_KEY, res.token)
-      }
-      
+      cleanupLegacyStorageKeys()
+      localStorage.setItem(SESSION_INDICATOR_KEY, '1')
     } catch (e) {
-      console.warn('No se pudo guardar la sesión en almacenamiento local:', e)
+      console.warn('No se pudo guardar el indicador de sesión UI:', e)
     }
     return res.user
   }, [])
@@ -138,16 +177,17 @@ export const AuthContextProvider = ({ children }) => {
       if (!blockedByActiveAttention) {
         setUserData(null)
         setIsLogged(false)
+        setIsAuthLoading(false)
         clearLocalSessionData()
       }
     }
   }, [])
 
-
   return (
     <AuthContext.Provider
       value={{
         isLogged,
+        isAuthLoading,
         userData,
         login,
         logout

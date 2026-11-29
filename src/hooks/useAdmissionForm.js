@@ -35,8 +35,8 @@ function getNormalizedAffiliateComparable(value) {
 
 function readAdmissionFormDraft() {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) return null
-    const raw = window.localStorage.getItem(ADMISSION_FORM_DRAFT_STORAGE_KEY)
+    if (typeof window === 'undefined' || !window.sessionStorage) return null
+    const raw = window.sessionStorage.getItem(ADMISSION_FORM_DRAFT_STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     return parsed && typeof parsed === 'object' ? parsed : null
@@ -137,11 +137,11 @@ export function useAdmissionForm() {
 
   useEffect(() => {
     try {
-      if (typeof window !== 'undefined' && window.localStorage) {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
         if (isAdmissionDraftEmpty(formData, existingPatient, numeroAfiliadoBase, numeroAfiliadoSufijo)) {
-          window.localStorage.removeItem(ADMISSION_FORM_DRAFT_STORAGE_KEY)
+          window.sessionStorage.removeItem(ADMISSION_FORM_DRAFT_STORAGE_KEY)
         } else {
-          window.localStorage.setItem(
+          window.sessionStorage.setItem(
             ADMISSION_FORM_DRAFT_STORAGE_KEY,
             JSON.stringify({
               formData,
@@ -152,6 +152,9 @@ export function useAdmissionForm() {
             })
           )
         }
+      }
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(ADMISSION_FORM_DRAFT_STORAGE_KEY)
       }
     } catch (error) {
       console.warn('No se pudo persistir el borrador de admisión:', error)
@@ -493,6 +496,9 @@ export function useAdmissionForm() {
     setExistingPatient(null)
     setReservationToken(createReservationToken())
     try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.removeItem(ADMISSION_FORM_DRAFT_STORAGE_KEY)
+      }
       if (typeof window !== 'undefined' && window.localStorage) {
         window.localStorage.removeItem(ADMISSION_FORM_DRAFT_STORAGE_KEY)
       }

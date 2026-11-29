@@ -57,6 +57,66 @@ function normalizeLineBboxes(lines, width, height, pad = 0) {
     })
 }
 
+/**
+ * Determina si un renglón OCR es seguro para enviar en `contextoRenglones` a Gemini IA:
+ * debe quedar contenido dentro de `cropRect` y no intersectar ningún rectángulo de `redactionBoxes`.
+ * Si hay recorte o tapado activo y el renglón carece de bbox confiable, se excluye por seguridad.
+ */
+function isLineVisibleInRedactedCrop(line, cropRect, redactionBoxes, imgWidth, imgHeight) {
+  const hasCrop =
+    Boolean(cropRect) &&
+    (cropRect.x > 0.001 || cropRect.y > 0.001 || cropRect.w < 0.999 || cropRect.h < 0.999)
+  const boxes = Array.isArray(redactionBoxes) ? redactionBoxes : []
+  const hasPrivacyFilter = hasCrop || boxes.length > 0
+
+  const w = Number(imgWidth) || 0
+  const h = Number(imgHeight) || 0
+  const bbox = line?.bbox
+  const hasReliableBbox =
+    w > 0 &&
+    h > 0 &&
+    bbox &&
+    Number.isFinite(bbox.minX) &&
+    Number.isFinite(bbox.minY) &&
+    Number.isFinite(bbox.maxX) &&
+    Number.isFinite(bbox.maxY) &&
+    bbox.maxX > bbox.minX &&
+    bbox.maxY > bbox.minY
+
+  if (!hasReliableBbox) {
+    return !hasPrivacyFilter
+  }
+
+  const lx1 = Math.max(0, Math.min(1, bbox.minX / w))
+  const ly1 = Math.max(0, Math.min(1, bbox.minY / h))
+  const lx2 = Math.max(0, Math.min(1, bbox.maxX / w))
+  const ly2 = Math.max(0, Math.min(1, bbox.maxY / h))
+
+  if (hasCrop) {
+    const eps = 0.005
+    const cx1 = cropRect.x
+    const cy1 = cropRect.y
+    const cx2 = cropRect.x + cropRect.w
+    const cy2 = cropRect.y + cropRect.h
+    if (lx1 < cx1 - eps || ly1 < cy1 - eps || lx2 > cx2 + eps || ly2 > cy2 + eps) {
+      return false
+    }
+  }
+
+  for (const box of boxes) {
+    if (!box || box.w <= 0 || box.h <= 0) continue
+    const rx1 = box.x
+    const ry1 = box.y
+    const rx2 = box.x + box.w
+    const ry2 = box.y + box.h
+    if (lx1 < rx2 && lx2 > rx1 && ly1 < ry2 && ly2 > ry1) {
+      return false
+    }
+  }
+
+  return true
+}
+
 function normalizeLocalSearchText(text) {
   return String(text || '')
     .toLowerCase()
@@ -837,7 +897,7 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
   }
 
   // Consultar Gemini IA únicamente con la imagen única recortada/tapada enviada por Admisión
-  const handleConfirmContextualAi = async (sanitizedImageDataUrl) => {
+  const handleConfirmContextualAi = async (sanitizedImageDataUrl, redactionMeta = {}) => {
     if (!sanitizedImageDataUrl || isConsultingAi) return
 
     setIsConsultingAi(true)
@@ -845,8 +905,17 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
     setAiConsultError('')
 
     try {
+      const { cropRect = null, redactionBoxes = [] } = redactionMeta || {}
+      const imgWidth = ocrResult?.preprocessedWidth || 0
+      const imgHeight = ocrResult?.preprocessedHeight || 0
+
       const contextoRenglones = linesReview
-        .filter((line) => !line.discarded && !line.isAiDiscovered)
+        .filter(
+          (line) =>
+            !line.discarded &&
+            !line.isAiDiscovered &&
+            isLineVisibleInRedactedCrop(line, cropRect, redactionBoxes, imgWidth, imgHeight)
+        )
         .map((line) => ({
           indice: line.id,
           texto_ocr: line.textoOriginalOcr || line.texto || '[Manuscrito a revisar]'
@@ -2090,6 +2159,7 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
                 {showAiPrivacyAlert && imagePreview && (
                   <div className="ocr-modal__privacy-guard">
                     <RecipeAiRedactionEditor
+                      key={imagePreview}
                       imageSrc={imagePreview}
                       isSubmitting={isConsultingAi}
                       onCancel={() => setShowAiPrivacyAlert(false)}

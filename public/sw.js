@@ -8,6 +8,21 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim())
 })
 
+function sanitizeSameOriginUrl(rawUrl, fallback = '/') {
+  if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    return fallback
+  }
+  try {
+    const parsed = new URL(rawUrl, self.location.origin)
+    if (parsed.origin === self.location.origin) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`
+    }
+  } catch {
+    // Ignorar URL inválida
+  }
+  return fallback
+}
+
 self.addEventListener('push', (event) => {
   let payload = {}
   if (event.data) {
@@ -31,9 +46,10 @@ self.addEventListener('push', (event) => {
   const tag =
     payload.tag ||
     (numeroLlamado ? `sgtp-turno-${numeroLlamado}` : 'sgtp-mi-turno')
-  const targetUrl =
-    payload.url ||
-    (numeroLlamado ? `/mi-turno?turno=${encodeURIComponent(numeroLlamado)}` : '/mi-turno')
+  const defaultTurnoUrl = numeroLlamado
+    ? `/mi-turno?turno=${encodeURIComponent(numeroLlamado)}`
+    : '/mi-turno'
+  const targetUrl = sanitizeSameOriginUrl(payload.url, defaultTurnoUrl)
 
   const options = {
     body,
@@ -53,8 +69,8 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const targetUrl =
-    (event.notification.data && event.notification.data.url) || '/mi-turno'
+  const rawUrl = event.notification.data && event.notification.data.url
+  const targetUrl = sanitizeSameOriginUrl(rawUrl, '/')
 
   event.waitUntil(
     self.clients
@@ -63,7 +79,11 @@ self.addEventListener('notificationclick', (event) => {
         for (const client of clientList) {
           try {
             const clientUrl = new URL(client.url)
-            if (clientUrl.pathname.startsWith('/mi-turno') && 'focus' in client) {
+            if (
+              clientUrl.origin === self.location.origin &&
+              clientUrl.pathname.startsWith('/mi-turno') &&
+              'focus' in client
+            ) {
               return client.focus()
             }
           } catch {
