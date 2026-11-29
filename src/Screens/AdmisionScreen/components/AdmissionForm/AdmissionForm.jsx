@@ -204,35 +204,38 @@ export default function AdmissionForm({
             <span>{isCallingTurno ? 'Llamando...' : 'Llamar al siguiente'}</span>
           </button>
 
-          {hasActiveTurno && (
-            <button
-              type="button"
-              className="admission-form__recall-btn"
-              onClick={onRecallActiveTurno}
-              disabled={
-                isSubmitting ||
-                isCallingTurno ||
-                isRecallingTurno ||
-                recallCooldownSeconds > 0 ||
-                recallAttempts >= 3
-              }
-              title={
-                recallAttempts >= 3
+          <button
+            type="button"
+            className="admission-form__recall-btn"
+            onClick={onRecallActiveTurno}
+            disabled={
+              !hasActiveTurno ||
+              isSubmitting ||
+              isCallingTurno ||
+              isRecallingTurno ||
+              recallCooldownSeconds > 0 ||
+              recallAttempts >= 3
+            }
+            title={
+              !hasActiveTurno
+                ? 'Llamá a un paciente primero para poder volver a llamarlo'
+                : recallAttempts >= 3
                   ? 'Se alcanzó el máximo de 3 llamados para este turno'
                   : recallCooldownSeconds > 0
                     ? `Aguardá ${recallCooldownSeconds}s para volver a llamar`
                     : 'Repetir llamado por pantalla y audio (máx. 3 intentos)'
-              }
-              aria-label="Volver a llamar al turno actual"
-            >
-              <Volume2 size={15} />
-              <span>
-                {isRecallingTurno
-                  ? 'Llamando...'
-                  : recallCooldownSeconds > 0
-                    ? `Volver a llamar (${recallCooldownSeconds}s)`
-                    : 'Volver a llamar'}
-              </span>
+            }
+            aria-label="Volver a llamar al turno actual"
+          >
+            <Volume2 size={15} />
+            <span>
+              {isRecallingTurno
+                ? 'Llamando...'
+                : recallCooldownSeconds > 0
+                  ? `Volver a llamar (${recallCooldownSeconds}s)`
+                  : 'Volver a llamar'}
+            </span>
+            {hasActiveTurno && (
               <span
                 className={`admission-form__recall-badge ${
                   recallAttempts >= 3 ? 'admission-form__recall-badge--max' : ''
@@ -240,8 +243,8 @@ export default function AdmissionForm({
               >
                 {Math.min(3, Math.max(1, recallAttempts || 1))}/3
               </span>
-            </button>
-          )}
+            )}
+          </button>
 
           <button
             type="button"

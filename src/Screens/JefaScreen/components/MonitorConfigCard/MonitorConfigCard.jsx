@@ -598,7 +598,7 @@ export default function MonitorConfigCard({
                   onClick={onOpenSecurityTab}
                 >
                   <ShieldAlert size={15} />
-                  <span>Ir a Seguridad de Monitor Box</span>
+                  <span>Configurar clave / desbloqueo Monitor Box</span>
                 </button>
               </div>
             </section>

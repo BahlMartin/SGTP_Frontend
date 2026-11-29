@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw, ShieldCheck, Users, Clock, ScanText, Monitor } from 'lucide-react'
+import { RefreshCw, ShieldCheck, Users, Clock, ScanText, Monitor, KeyRound } from 'lucide-react'
 import JefaLayout from './components/JefaLayout'
 import JefaHeader from './components/JefaHeader'
 import LabMatrixCard from './components/LabMatrixCard'
@@ -186,7 +186,7 @@ export default function JefaScreen() {
       setMonitorSecurityRefreshKey((prev) => prev + 1)
       const ultimaIpFallo = wsMessage?.data?.ultima_ip_fallo ?? wsMessage?.ultima_ip_fallo
       const ipDetail = ultimaIpFallo ? ` (IP: ${ultimaIpFallo})` : ''
-      const lockMsg = `Monitor de Box bloqueado tras 3 intentos fallidos${ipDetail}. Podés restituirlo desde Seguridad y Bloqueo de Cuentas.`
+      const lockMsg = `Monitor de Box bloqueado tras 3 intentos fallidos${ipDetail}. Podés restituirlo desde Clave Monitor Box.`
       setToastAlert({
         message: lockMsg,
         type: 'error',
@@ -471,6 +471,18 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
+                aria-selected={activeCenterTab === 'monitor-security'}
+                className={`jefa-screen__view-tab ${
+                  activeCenterTab === 'monitor-security' ? 'jefa-screen__view-tab--active' : ''
+                }`}
+                onClick={() => setActiveCenterTab('monitor-security')}
+              >
+                <KeyRound className="jefa-screen__view-tab-icon" />
+                <span>Clave Monitor Box</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activeCenterTab === 'sla'}
                 className={`jefa-screen__view-tab ${
                   activeCenterTab === 'sla' ? 'jefa-screen__view-tab--active' : ''
@@ -506,23 +518,22 @@ export default function JefaScreen() {
                 onReactivateStaff={handleReactivateStaff}
               />
             ) : activeCenterTab === 'security' ? (
-              <div className="jefa-screen__security-stack">
-                <StaffSecurityCard
-                  staffList={staffList}
-                  currentUserRole={userData?.rol}
-                  currentUserId={userData?.id_personal || userData?.id}
-                  onUnlockStaff={handleUnlockStaff}
-                  onLockStaff={handleLockStaff}
-                />
-                <MonitorBoxSecurityCard
-                  onNotice={showNotice}
-                  refreshSignal={monitorSecurityRefreshKey}
-                />
-              </div>
+              <StaffSecurityCard
+                staffList={staffList}
+                currentUserRole={userData?.rol}
+                currentUserId={userData?.id_personal || userData?.id}
+                onUnlockStaff={handleUnlockStaff}
+                onLockStaff={handleLockStaff}
+              />
             ) : activeCenterTab === 'monitors' ? (
               <MonitorConfigCard
                 onNotice={showNotice}
-                onOpenSecurityTab={() => setActiveCenterTab('security')}
+                onOpenSecurityTab={() => setActiveCenterTab('monitor-security')}
+              />
+            ) : activeCenterTab === 'monitor-security' ? (
+              <MonitorBoxSecurityCard
+                onNotice={showNotice}
+                refreshSignal={monitorSecurityRefreshKey}
               />
             ) : activeCenterTab === 'sla' ? (
               <SlaConfigCard onNotice={showNotice} />
@@ -577,6 +588,18 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
+                aria-selected={activeCenterTab === 'monitor-security'}
+                className={`jefa-screen__view-tab ${
+                  activeCenterTab === 'monitor-security' ? 'jefa-screen__view-tab--active' : ''
+                }`}
+                onClick={() => setActiveCenterTab('monitor-security')}
+              >
+                <KeyRound className="jefa-screen__view-tab-icon" />
+                <span>Clave Monitor Box</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activeCenterTab === 'sla'}
                 className={`jefa-screen__view-tab ${
                   activeCenterTab === 'sla' ? 'jefa-screen__view-tab--active' : ''
@@ -612,23 +635,22 @@ export default function JefaScreen() {
                 onReactivateStaff={handleReactivateStaff}
               />
             ) : activeCenterTab === 'security' ? (
-              <div className="jefa-screen__security-stack">
-                <StaffSecurityCard
-                  staffList={staffList}
-                  currentUserRole={userData?.rol}
-                  currentUserId={userData?.id_personal || userData?.id}
-                  onUnlockStaff={handleUnlockStaff}
-                  onLockStaff={handleLockStaff}
-                />
-                <MonitorBoxSecurityCard
-                  onNotice={showNotice}
-                  refreshSignal={monitorSecurityRefreshKey}
-                />
-              </div>
+              <StaffSecurityCard
+                staffList={staffList}
+                currentUserRole={userData?.rol}
+                currentUserId={userData?.id_personal || userData?.id}
+                onUnlockStaff={handleUnlockStaff}
+                onLockStaff={handleLockStaff}
+              />
             ) : activeCenterTab === 'monitors' ? (
               <MonitorConfigCard
                 onNotice={showNotice}
-                onOpenSecurityTab={() => setActiveCenterTab('security')}
+                onOpenSecurityTab={() => setActiveCenterTab('monitor-security')}
+              />
+            ) : activeCenterTab === 'monitor-security' ? (
+              <MonitorBoxSecurityCard
+                onNotice={showNotice}
+                refreshSignal={monitorSecurityRefreshKey}
               />
             ) : activeCenterTab === 'sla' ? (
               <SlaConfigCard onNotice={showNotice} />

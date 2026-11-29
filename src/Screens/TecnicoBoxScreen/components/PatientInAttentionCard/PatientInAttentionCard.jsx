@@ -83,35 +83,38 @@ export default function PatientInAttentionCard({
             <Bell className="patient-attention-card__btn-icon" />
             {isCallingNext ? 'Llamando...' : 'Llamar siguiente'}
           </button>
-          {patientInBox && (
-            <button
-              type="button"
-              className="patient-attention-card__btn-recall"
-              disabled={
-                isBoxOutOfService ||
-                isRecalling ||
-                recallCooldownSeconds > 0 ||
-                recallAttempts >= 3 ||
-                isCancelling ||
-                isFinishing
-              }
-              onClick={onRecallPatient}
-              title={
-                recallAttempts >= 3
+          <button
+            type="button"
+            className="patient-attention-card__btn-recall"
+            disabled={
+              !patientInBox ||
+              isBoxOutOfService ||
+              isRecalling ||
+              recallCooldownSeconds > 0 ||
+              recallAttempts >= 3 ||
+              isCancelling ||
+              isFinishing
+            }
+            onClick={onRecallPatient}
+            title={
+              !patientInBox
+                ? 'Llamá a un paciente primero para poder volver a llamarlo'
+                : recallAttempts >= 3
                   ? 'Se alcanzó el máximo de 3 llamados'
                   : recallCooldownSeconds > 0
                     ? `Aguardá ${recallCooldownSeconds}s para volver a llamar`
                     : 'Repetir llamado por pantalla y audio (máx. 3 intentos)'
-              }
-            >
-              <Volume2 className="patient-attention-card__btn-icon" />
-              <span>
-                {isRecalling
-                  ? 'Llamando...'
-                  : recallCooldownSeconds > 0
-                    ? `Volver a llamar (${recallCooldownSeconds}s)`
-                    : 'Volver a llamar'}
-              </span>
+            }
+          >
+            <Volume2 className="patient-attention-card__btn-icon" />
+            <span>
+              {isRecalling
+                ? 'Llamando...'
+                : recallCooldownSeconds > 0
+                  ? `Volver a llamar (${recallCooldownSeconds}s)`
+                  : 'Volver a llamar'}
+            </span>
+            {patientInBox && (
               <span
                 className={`patient-attention-card__recall-badge ${
                   recallAttempts >= 3 ? 'patient-attention-card__recall-badge--max' : ''
@@ -119,8 +122,8 @@ export default function PatientInAttentionCard({
               >
                 {Math.min(3, Math.max(1, recallAttempts || 1))}/3
               </span>
-            </button>
-          )}
+            )}
+          </button>
           <button
             type="button"
             className="patient-attention-card__btn-cancel-turn"
