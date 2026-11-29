@@ -112,6 +112,14 @@ function urlBase64ToUint8Array(base64String) {
   return outputArray
 }
 
+function uint8ArraysEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
 function isCancelledStatus(estado) {
   const normalized = String(estado || '').trim().toLowerCase()
   return normalized === 'cancelado' || normalized === 'ausente'
@@ -406,6 +414,8 @@ export default function MiTurnoScreen() {
     }
   }, [initialTurn])
 
+  const isSecureContext = typeof window !== 'undefined' && Boolean(window.isSecureContext)
+
   const supportsWebPush = useMemo(() => {
     return (
       typeof window !== 'undefined' &&
@@ -424,6 +434,38 @@ export default function MiTurnoScreen() {
   }, [])
 
   const vapidPublicKey = snapshot?.vapid_public_key || ''
+
+  // Sincroniza suscripción push existente cuando cambia el turno seguido
+  useEffect(() => {
+    if (!trackedTurno || !isSecureContext || !supportsWebPush) return undefined
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+      return undefined
+    }
+
+    let cancelled = false
+
+    const syncExistingSubscription = async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration('/sw.js')
+        if (!registration || cancelled) return
+
+        const existingSub = await registration.pushManager.getSubscription()
+        if (!existingSub || cancelled) return
+
+        await subscribePushApi(trackedTurno, existingSub)
+        if (cancelled) return
+        setPushSubscribedTurn(trackedTurno)
+        setPushEndpoint(existingSub.endpoint || '')
+      } catch {
+        // Si falla la sincronización silenciosa, el usuario puede reactivar manualmente
+      }
+    }
+
+    syncExistingSubscription()
+    return () => {
+      cancelled = true
+    }
+  }, [trackedTurno, isSecureContext, supportsWebPush])
 
   const triggerCallFeedback = useCallback(({ canal, numeroLlamado, boxNumero, intentos }) => {
     const cleanTurn = normalizeTurnInput(numeroLlamado) || trackedTurnoRef.current
@@ -754,11 +796,29 @@ export default function MiTurnoScreen() {
   }
 
   const handleEnablePush = async () => {
-    if (!trackedTurno || !supportsWebPush || !vapidPublicKey) return
+    if (!trackedTurno || !isSecureContext || !supportsWebPush) return
     setPushLoading(true)
     setPushMessage('')
 
     try {
+      let resolvedVapidKey = String(vapidPublicKey || '').trim()
+      if (!resolvedVapidKey) {
+        try {
+          const freshSnapshot = await fetchPublicMonitorSnapshotApi()
+          setSnapshot(freshSnapshot)
+          resolvedVapidKey = String(freshSnapshot?.vapid_public_key || '').trim()
+        } catch {
+          // Manejado abajo si sigue vacío
+        }
+      }
+
+      if (!resolvedVapidKey) {
+        setPushMessage(
+          'Las notificaciones push del servidor aún no están configuradas (faltan claves VAPID en el servidor).'
+        )
+        return
+      }
+
       const registration = await navigator.serviceWorker.register('/sw.js')
       await navigator.serviceWorker.ready
 
@@ -770,18 +830,52 @@ export default function MiTurnoScreen() {
         return
       }
 
+      const applicationServerKey = urlBase64ToUint8Array(resolvedVapidKey)
       let subscription = await registration.pushManager.getSubscription()
+
+      if (subscription && subscription.options?.applicationServerKey) {
+        const currentKeyBytes = new Uint8Array(subscription.options.applicationServerKey)
+        if (!uint8ArraysEqual(currentKeyBytes, applicationServerKey)) {
+          await subscription.unsubscribe()
+          subscription = null
+        }
+      }
+
       if (!subscription) {
-        subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
-        })
+        try {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey
+          })
+        } catch (subErr) {
+          if (subErr?.name === 'InvalidStateError') {
+            const staleSub = await registration.pushManager.getSubscription()
+            if (staleSub) {
+              await staleSub.unsubscribe()
+            }
+            subscription = await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey
+            })
+          } else {
+            throw subErr
+          }
+        }
       }
 
       await subscribePushApi(trackedTurno, subscription)
       setPushSubscribedTurn(trackedTurno)
       setPushEndpoint(subscription.endpoint || '')
       setPushMessage(`Notificaciones en segundo plano activadas para ${trackedTurno}.`)
+
+      try {
+        await registration.showNotification('SGTP · Notificaciones activadas', {
+          body: `Te avisaremos cuando llamen al turno ${trackedTurno}`,
+          tag: 'sgtp-push-ready'
+        })
+      } catch {
+        // Algunas plataformas restringen showNotification fuera del evento push
+      }
     } catch (err) {
       setPushMessage(
         err?.message || 'No se pudieron activar las notificaciones en este dispositivo.'
@@ -995,47 +1089,62 @@ export default function MiTurnoScreen() {
               )}
             </div>
 
-            {/* Notificaciones Web Push (Android) o Consejo iOS */}
-            {(supportsWebPush && vapidPublicKey && !isIosDevice) ? (
-              <div className="mi-turno-push-box">
-                {!isPushActiveForCurrentTurn ? (
-                  <button
-                    type="button"
-                    className="mi-turno-push-btn"
-                    onClick={handleEnablePush}
-                    disabled={pushLoading}
-                  >
-                    <Bell size={18} />
-                    {pushLoading
-                      ? 'Activando notificaciones...'
-                      : 'Activar notificaciones en segundo plano'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="mi-turno-push-btn mi-turno-push-btn--active"
-                    onClick={handleDisablePush}
-                    disabled={pushLoading}
-                  >
-                    <BellOff size={18} />
-                    {pushLoading
-                      ? 'Actualizando...'
-                      : `Notificaciones activas para ${trackedTurno} (desactivar)`}
-                  </button>
-                )}
+            {/* Notificaciones Web Push (Android / iOS 16.4+ PWA) o aviso HTTPS / iOS Safari */}
+            <div className="mi-turno-push-box">
+              {!isSecureContext ? (
+                <div className="mi-turno-https-tip">
+                  <AlertTriangle size={18} />
+                  <span>
+                    Para activar notificaciones con pantalla bloqueada, abrí este enlace desde HTTPS.
+                  </span>
+                </div>
+              ) : supportsWebPush ? (
+                <>
+                  {!isPushActiveForCurrentTurn ? (
+                    <button
+                      type="button"
+                      className="mi-turno-push-btn"
+                      onClick={handleEnablePush}
+                      disabled={pushLoading}
+                    >
+                      <Bell size={18} />
+                      {pushLoading
+                        ? 'Activando notificaciones...'
+                        : 'Activar notificaciones en segundo plano'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="mi-turno-push-btn mi-turno-push-btn--active"
+                      onClick={handleDisablePush}
+                      disabled={pushLoading}
+                    >
+                      <BellOff size={18} />
+                      {pushLoading
+                        ? 'Actualizando...'
+                        : `Notificaciones activas para ${trackedTurno} (desactivar)`}
+                    </button>
+                  )}
 
-                {pushMessage && <div className="mi-turno-push-status">{pushMessage}</div>}
-              </div>
-            ) : (isIosDevice || !supportsWebPush) ? (
-              <div className="mi-turno-push-box">
+                  {pushMessage && <div className="mi-turno-push-status">{pushMessage}</div>}
+                </>
+              ) : isIosDevice ? (
                 <div className="mi-turno-ios-tip">
                   <Info size={18} />
                   <span>
-                    En iPhone mantené esta pantalla abierta para escuchar el aviso cuando te llamen
+                    En iPhone mantené esta pantalla abierta para escuchar el aviso, o agregala a la
+                    pantalla de inicio para habilitar notificaciones.
                   </span>
                 </div>
-              </div>
-            ) : null}
+              ) : (
+                <div className="mi-turno-ios-tip">
+                  <Info size={18} />
+                  <span>
+                    Mantené esta pantalla abierta para ver y escuchar el aviso cuando te llamen.
+                  </span>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
