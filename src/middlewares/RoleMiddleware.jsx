@@ -2,7 +2,11 @@ import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 export default function RoleMiddleware({ allowedRoles = [] }) {
-  const { userData } = useAuth()
+  const { userData, isAuthLoading } = useAuth()
+
+  if (isAuthLoading) {
+    return null
+  }
 
   // Si no hay datos de usuario (no logueado o expirado), redirige a login.
   if (!userData) {

@@ -4,6 +4,67 @@ import StaffSearchInput from '../StaffSearchInput/StaffSearchInput'
 import { useStaffSearchFilter } from '../../hooks/useStaffSearchFilter'
 import './StaffSecurityCard.css'
 
+function getStaffSecurityPermissions(currentUserRole, currentUserId, staffMember) {
+  const actorRole = String(currentUserRole || '').trim().toLowerCase()
+  const targetRole = String(staffMember?.rol || '').trim().toLowerCase()
+  const targetId = staffMember?.id_personal ?? staffMember?.id ?? null
+  const isSelf = Boolean(
+    currentUserId != null &&
+      targetId != null &&
+      Number(currentUserId) === Number(targetId)
+  )
+
+  if (isSelf) {
+    return {
+      isSelf: true,
+      actorRole,
+      targetRole,
+      canUnlock: false,
+      canLock: false
+    }
+  }
+
+  if (actorRole === 'admin') {
+    return {
+      isSelf: false,
+      actorRole,
+      targetRole,
+      canUnlock: true,
+      canLock: true
+    }
+  }
+
+  if (actorRole === 'jefa') {
+    const isAllowedTarget = targetRole !== 'admin' && targetRole !== 'jefa'
+    return {
+      isSelf: false,
+      actorRole,
+      targetRole,
+      canUnlock: isAllowedTarget,
+      canLock: isAllowedTarget
+    }
+  }
+
+  if (actorRole === 'secretaria') {
+    const isOperationalTarget = targetRole === 'admision' || targetRole === 'box'
+    return {
+      isSelf: false,
+      actorRole,
+      targetRole,
+      canUnlock: isOperationalTarget,
+      canLock: false
+    }
+  }
+
+  return {
+    isSelf: false,
+    actorRole,
+    targetRole,
+    canUnlock: false,
+    canLock: false
+  }
+}
+
 export default function StaffSecurityCard({
   staffList = [],
   currentUserRole = '',
@@ -26,12 +87,13 @@ export default function StaffSecurityCard({
 
   const handleToggleLock = (staffMember) => {
     const isLocked = !staffMember.activo || (staffMember.cant_intentos || 0) >= 3
+    const perms = getStaffSecurityPermissions(currentUserRole, currentUserId, staffMember)
 
     if (isLocked) {
-      if (onUnlockStaff) {
+      if (perms.canUnlock && onUnlockStaff) {
         onUnlockStaff(staffMember.id)
       }
-    } else {
+    } else if (perms.canLock) {
       const confirmacion = window.confirm(
         `¿Confirmas el bloqueo de seguridad para la cuenta de "${staffMember.nombre}"?\nEl colaborador no podrá iniciar sesión hasta que sea desbloqueado.`
       )
@@ -106,11 +168,29 @@ export default function StaffSecurityCard({
                 dotClass = 'jefa-screen__status-dot--outside'
               }
 
-              // Restricción jerárquica: no bloquear al Admin ni al usuario en sesión
-              const isSelf = currentUserId && (staffMember.id === currentUserId || staffMember.id_personal === currentUserId)
-              const isProtectedRole = staffMember.rol === 'Admin'
-              const isSecretary = String(currentUserRole).trim().toLowerCase() === 'secretaria'
-              const canToggle = !isSelf && !isProtectedRole && (isLocked || !isSecretary)
+              // Restricción jerárquica coherente con el backend:
+              // - Admin: todos salvo su propia cuenta
+              // - Jefa: no puede bloquear ni desbloquear Admin/Jefa ni su propia cuenta
+              // - Secretaria: solo puede desbloquear Admision/Box (nunca bloquear ni tocar Jefa/Admin/Secretaria)
+              const perms = getStaffSecurityPermissions(currentUserRole, currentUserId, staffMember)
+              const isSecretary = perms.actorRole === 'secretaria'
+              const isProtectedRole = perms.targetRole === 'admin' || perms.targetRole === 'jefa'
+              const isNonOperationalForSecretary =
+                isSecretary && perms.targetRole !== 'admision' && perms.targetRole !== 'box'
+              const canToggle = isLocked ? perms.canUnlock : perms.canLock
+
+              let restrictedTitle = 'No tenés permisos para operar sobre esta cuenta'
+              let restrictedLabel = 'Protegida'
+              if (perms.isSelf) {
+                restrictedTitle = 'No puedes bloquear ni desbloquear tu propia cuenta'
+              } else if (isNonOperationalForSecretary) {
+                restrictedTitle = 'Secretaría solo puede desbloquear cuentas de Admisión o Box'
+              } else if (isProtectedRole) {
+                restrictedTitle = 'Cuenta de nivel superior protegida'
+              } else if (isSecretary && !isLocked) {
+                restrictedTitle = 'Secretaría solo puede desbloquear cuentas bloqueadas'
+                restrictedLabel = 'Solo desbloqueo'
+              }
 
               return (
                 <tr key={staffMember.id} className={isLocked ? 'jefa-screen__security-row--locked' : ''}>
@@ -206,15 +286,9 @@ export default function StaffSecurityCard({
                     ) : (
                       <span
                         className="jefa-screen__security-restricted"
-                        title={
-                          isSelf
-                            ? 'No puedes bloquear tu propia cuenta'
-                            : isProtectedRole
-                              ? 'Cuenta de nivel superior protegida'
-                              : 'Secretaría solo puede desbloquear cuentas'
-                        }
+                        title={restrictedTitle}
                       >
-                        {isSecretary && !isLocked ? 'Solo desbloqueo' : 'Protegida'}
+                        {restrictedLabel}
                       </span>
                     )}
                   </td>

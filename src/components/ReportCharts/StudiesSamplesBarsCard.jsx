@@ -54,7 +54,7 @@ export default function StudiesSamplesBarsCard({
   }, [items, keyKey, labelKey, valueKey]);
 
   const max = Math.max(1, ...rows.map((row) => row.value));
-  const isEmpty = !error && total === 0;
+  const isEmpty = !error && !loading && total === 0;
   const chartLabel = `${title}, total ${formatCount(total)}: ${rows
     .map((row) => `${row.label} ${formatCount(row.value)}`)
     .join(', ')}`;

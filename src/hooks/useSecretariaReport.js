@@ -58,6 +58,8 @@ export function useSecretariaReport({ tickets = null, userData = null }) {
   const [metrics, setMetrics] = useState(() =>
     computeDailyReportMetrics(availableTickets, jornadaDate, jornadaEndDate)
   )
+  const [loadingMetrics, setLoadingMetrics] = useState(true)
+  const [metricsError, setMetricsError] = useState('')
 
   const reportMetrics = useMemo(() => {
     if (tickets === null) return metrics
@@ -76,10 +78,16 @@ export function useSecretariaReport({ tickets = null, userData = null }) {
       const backendMetrics = await fetchMetricasDiariasApi(jornadaDate, end)
       if (backendMetrics) {
         setMetrics(backendMetrics)
+        setMetricsError('')
       }
     } catch (err) {
-      console.warn('Utilizando cómputo asistencial de métricas:', err)
-      setMetrics(computeDailyReportMetrics(ticketsRef.current, jornadaDate, end))
+      console.warn('Error al refrescar métricas del backend:', err)
+      if (ticketsRef.current && ticketsRef.current.length > 0) {
+        setMetrics(computeDailyReportMetrics(ticketsRef.current, jornadaDate, end))
+        setMetricsError('')
+      } else {
+        setMetricsError(err?.message || 'No se pudieron cargar las métricas para esta jornada.')
+      }
     }
   }, [jornadaDate, jornadaEndDate])
 
@@ -88,15 +96,26 @@ export function useSecretariaReport({ tickets = null, userData = null }) {
     let cancelled = false
     const end = jornadaEndDate || jornadaDate
     async function loadBackendMetrics() {
+      setLoadingMetrics(true)
+      setMetricsError('')
       try {
         const backendMetrics = await fetchMetricasDiariasApi(jornadaDate, end)
         if (!cancelled && backendMetrics) {
           setMetrics(backendMetrics)
+          setMetricsError('')
         }
       } catch (err) {
-        console.warn('Utilizando cómputo asistencial de métricas:', err)
+        console.warn('Error al cargar métricas del backend:', err)
         if (!cancelled) {
-          setMetrics(computeDailyReportMetrics(ticketsRef.current, jornadaDate, end))
+          if (ticketsRef.current && ticketsRef.current.length > 0) {
+            setMetrics(computeDailyReportMetrics(ticketsRef.current, jornadaDate, end))
+          } else {
+            setMetricsError(err?.message || 'No se pudieron cargar las métricas para esta jornada.')
+          }
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingMetrics(false)
         }
       }
     }
@@ -169,6 +188,8 @@ export function useSecretariaReport({ tickets = null, userData = null }) {
     clearEmailError,
     isSendingEmail,
     metrics: reportMetrics,
+    loadingMetrics,
+    metricsError,
     attendedTickets: tickets === null
       ? null
       : localMetrics.tickets.filter(

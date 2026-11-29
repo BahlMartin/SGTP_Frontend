@@ -438,6 +438,8 @@ export default function EventDrawer({
                   src={osmEmbedUrl}
                   className="event-drawer__map-frame"
                   loading="lazy"
+                  sandbox="allow-scripts allow-same-origin"
+                  referrerPolicy="no-referrer"
                 />
               </div>
             )}

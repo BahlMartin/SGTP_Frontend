@@ -14,7 +14,7 @@ const ADMISSION_STATE_CHANGED_EVENT = 'sgtp:admision_state_changed'
 
 function readAdmisionActiveState() {
   try {
-    if (typeof window === 'undefined' || !window.localStorage) {
+    if (typeof window === 'undefined' || !window.sessionStorage) {
       return {
         hasActiveTurno: false,
         activeTurno: null,
@@ -22,12 +22,12 @@ function readAdmisionActiveState() {
       }
     }
 
-    const activeRaw = window.localStorage.getItem(ADMISSION_ACTIVE_TURNO_KEY)
+    const activeRaw = window.sessionStorage.getItem(ADMISSION_ACTIVE_TURNO_KEY)
     const activeParsed = activeRaw ? JSON.parse(activeRaw) : null
     const activeTurno = activeParsed?.activeReceptionTurno || null
     const activeTurnoId = activeParsed?.activeReceptionTurnoId || activeTurno?.id || null
 
-    const draftRaw = window.localStorage.getItem(ADMISSION_FORM_DRAFT_KEY)
+    const draftRaw = window.sessionStorage.getItem(ADMISSION_FORM_DRAFT_KEY)
     const draftParsed = draftRaw ? JSON.parse(draftRaw) : null
     const formData = draftParsed?.formData || null
 

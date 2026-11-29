@@ -62,9 +62,14 @@ export async function createStaffUserApi(currentUserRole, newUserPayload) {
     }
   }
 
+  const rawPassword = String(newUserPayload.password || '').trim()
+  if (!rawPassword || rawPassword.length < 8) {
+    throw new Error('Debes ingresar una contraseña válida de al menos 8 caracteres.')
+  }
+
   const payload = {
     email: newUserPayload.email.trim().toLowerCase(),
-    password: newUserPayload.password || 'SeguridadHospital2026!',
+    password: rawPassword,
     dni: Number(String(newUserPayload.dni).replace(/\D/g, '')),
     nombre: normalizePersonName(newUserPayload.nombre.trim()),
     apellidos: normalizePersonName(

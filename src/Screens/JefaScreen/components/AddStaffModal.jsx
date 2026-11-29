@@ -68,8 +68,9 @@ export default function AddStaffModal({
       return
     }
 
-    if (newStaffPassword.trim() && newStaffPassword.trim().length < 8) {
-      setStaffError('La contraseña debe tener al menos 8 caracteres.')
+    const trimmedPassword = newStaffPassword.trim()
+    if (!trimmedPassword || trimmedPassword.length < 8) {
+      setStaffError('Debes ingresar una contraseña válida de al menos 8 caracteres.')
       return
     }
 
@@ -82,7 +83,7 @@ export default function AddStaffModal({
         apellidos: newStaffSurname,
         dni: newStaffDni,
         email: newStaffEmail,
-        password: newStaffPassword.trim() || undefined,
+        password: trimmedPassword,
         matricula: newStaffMatricula,
         rol: newStaffRol,
         inicio_turno: newStaffShiftStart,
@@ -187,7 +188,9 @@ export default function AddStaffModal({
               <input
                 id="new-staff-password"
                 type={showPassword ? 'text' : 'password'}
-                placeholder="ej: SeguridadHospital2026!"
+                required
+                minLength={8}
+                placeholder="Mínimo 8 caracteres"
                 value={newStaffPassword}
                 onChange={(event) => setNewStaffPassword(event.target.value)}
                 autoComplete="new-password"
@@ -205,7 +208,7 @@ export default function AddStaffModal({
               </button>
             </div>
             <span className="jefa-screen__field-hint">
-              Opcional. Si se deja vacía, se asignará la contraseña institucional predeterminada.
+              Obligatoria. Debe tener al menos 8 caracteres (combiná letras y números).
             </span>
           </div>
 

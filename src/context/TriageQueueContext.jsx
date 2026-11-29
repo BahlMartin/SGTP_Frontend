@@ -22,7 +22,9 @@ export const TriageQueueContext = createContext({
   callNextPatient: async () => {},
   finishAttention: async () => {},
   updateTicketAsJefa: async () => {},
-  refreshTickets: async () => {}
+  refreshTickets: async () => {},
+  subscribeTicketMessages: () => () => {},
+  subscribeQueueMessages: () => () => {}
 })
 
 export const TriageQueueContextProvider = ({ children }) => {
@@ -37,10 +39,28 @@ export const TriageQueueContextProvider = ({ children }) => {
   const inFlightVersionRef = useRef(0)
   const debounceTimerRef = useRef(null)
   const pendingWaitersRef = useRef([])
+  const ticketSubscribersRef = useRef(new Set())
+  const queueSubscribersRef = useRef(new Set())
   const isLoggedRef = useRef(isLogged)
   useEffect(() => {
     isLoggedRef.current = isLogged
   }, [isLogged])
+
+  const subscribeTicketMessages = useCallback((listener) => {
+    if (typeof listener !== 'function') return () => {}
+    ticketSubscribersRef.current.add(listener)
+    return () => {
+      ticketSubscribersRef.current.delete(listener)
+    }
+  }, [])
+
+  const subscribeQueueMessages = useCallback((listener) => {
+    if (typeof listener !== 'function') return () => {}
+    queueSubscribersRef.current.add(listener)
+    return () => {
+      queueSubscribersRef.current.delete(listener)
+    }
+  }, [])
 
   const executeRefresh = useCallback(async () => {
     if (!isLoggedRef.current) return
@@ -143,6 +163,13 @@ export const TriageQueueContextProvider = ({ children }) => {
       ].includes(evt)) {
         refreshTickets()
       }
+      queueSubscribersRef.current.forEach((listener) => {
+        try {
+          listener(msg)
+        } catch (err) {
+          console.error('Error en suscriptor WS de queue:', err)
+        }
+      })
     }, [refreshTickets])
   })
 
@@ -163,6 +190,13 @@ export const TriageQueueContextProvider = ({ children }) => {
       ].includes(evt)) {
         refreshTickets()
       }
+      ticketSubscribersRef.current.forEach((listener) => {
+        try {
+          listener(msg)
+        } catch (err) {
+          console.error('Error en suscriptor WS de tickets:', err)
+        }
+      })
     }, [refreshTickets])
   })
 
@@ -263,7 +297,9 @@ export const TriageQueueContextProvider = ({ children }) => {
         finishAttention,
         updateBoxStudies,
         updateTicketAsJefa,
-        refreshTickets
+        refreshTickets,
+        subscribeTicketMessages,
+        subscribeQueueMessages
       }}
     >
       {children}

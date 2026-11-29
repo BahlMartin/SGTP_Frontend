@@ -6,6 +6,26 @@ import { normalizePersonFields } from '../utils/personName.utils'
  * Gestiona inicio de sesión, cierre de sesión y desbloqueo administrativo de cuentas.
  */
 
+export function normalizeAuthUser(usuario = {}, fallbackEmail = '') {
+  if (!usuario || typeof usuario !== 'object') return null
+  const idPersonal = usuario.id_personal ?? usuario.id ?? null
+  if (!idPersonal) return null
+
+  return normalizePersonFields({
+    id: idPersonal,
+    id_personal: idPersonal,
+    email: usuario.email || fallbackEmail || '',
+    nombre: usuario.nombre || '',
+    apellidos: usuario.apellidos || '',
+    matricula: usuario.matricula || '',
+    rol: usuario.rol || '',
+    inicio_turno: usuario.inicio_turno,
+    fin_turno: usuario.fin_turno,
+    dias_laborales_detalle: usuario.dias_laborales_detalle,
+    dentro_horario: true
+  })
+}
+
 export async function loginApi(email, password) {
   const sanitizedEmail = String(email || '').trim().toLowerCase()
   const payload = {
@@ -14,27 +34,13 @@ export async function loginApi(email, password) {
   }
 
   const response = await apiClient.post('/auth/login/', payload)
-  
-  // El backend retorna: { mensaje: "...", usuario: { id_personal, email, matricula, nombre, apellidos, rol, inicio_turno, fin_turno } }
-  const usuario = response.usuario || {}
-  
-  const normalizedUser = normalizePersonFields({
-    id: usuario.id_personal,
-    id_personal: usuario.id_personal,
-    email: usuario.email || sanitizedEmail,
-    nombre: usuario.nombre,
-    apellidos: usuario.apellidos,
-    matricula: usuario.matricula,
-    rol: usuario.rol,
-    inicio_turno: usuario.inicio_turno,
-    fin_turno: usuario.fin_turno,
-    dentro_horario: true 
-  })
+
+  // El backend retorna: { mensaje: "...", usuario: { id_personal, email, matricula, nombre, apellidos, rol, inicio_turno, fin_turno, dias_laborales_detalle } }
+  const normalizedUser = normalizeAuthUser(response?.usuario, sanitizedEmail)
 
   return {
     user: normalizedUser,
-    mensaje: response.mensaje,
-    token: response.token //  NUEVA LiNEA: Extraemos el token del JSON
+    mensaje: response?.mensaje
   }
 }
 
@@ -52,9 +58,16 @@ export async function logoutApi() {
 
 export async function fetchCurrentSessionApi() {
   try {
-    const response = await apiClient.get('/auth/session/')
-    return response
+    const response = await apiClient.get('/auth/session/', { suppressAuthEvent: true })
+    const normalizedUser = normalizeAuthUser(response?.usuario || response)
+    if (!normalizedUser) {
+      return { unauthenticated: true, user: null }
+    }
+    return { unauthenticated: false, user: normalizedUser }
   } catch (error) {
+    if (error?.status === 401 || error?.status === 403) {
+      return { unauthenticated: true, user: null }
+    }
     return null
   }
 }

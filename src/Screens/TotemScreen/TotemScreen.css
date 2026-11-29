@@ -1262,3 +1262,154 @@ body.ticket-printing .totem-printable-receipt {
   opacity: 1 !important;
   visibility: visible !important;
 }
+
+/* Compuerta de autorización del dispositivo Tótem */
+.totem-container--gate {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.totem-gate-card {
+  width: 100%;
+  max-width: 520px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  border-radius: 24px;
+  padding: 2.25rem;
+  text-align: center;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.totem-gate-card--locked {
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(45, 16, 24, 0.9);
+}
+
+.totem-gate-card h2 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 1.45rem;
+  line-height: 1.25;
+}
+
+.totem-gate-card p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+
+.totem-gate-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.totem-gate-icon--primary {
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #38bdf8;
+}
+
+.totem-gate-icon--danger {
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+
+.totem-gate-icon--warn {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  color: #fde68a;
+}
+
+.totem-gate-spin {
+  animation: totemGateSpin 1s linear infinite;
+}
+
+@keyframes totemGateSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.totem-gate-pass-group {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  margin-top: 0.25rem;
+}
+
+.totem-gate-pass-input {
+  width: 100%;
+  height: 52px;
+  padding: 0 3rem 0 1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.9);
+  color: #ffffff;
+  font-size: 1.05rem;
+  outline: none;
+}
+
+.totem-gate-pass-input:focus {
+  border-color: #38bdf8;
+}
+
+.totem-gate-pass-toggle {
+  position: absolute;
+  right: 0.75rem;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem;
+}
+
+.totem-gate-btn {
+  width: 100%;
+  height: 48px;
+  border-radius: 12px;
+  border: none;
+  background: #0284c7;
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.totem-gate-btn:hover:not(:disabled) {
+  background: #0369a1;
+}
+
+.totem-gate-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.totem-gate-btn--secondary {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.totem-gate-btn--secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.18);
+}

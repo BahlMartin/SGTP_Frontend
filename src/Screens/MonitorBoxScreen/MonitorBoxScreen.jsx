@@ -45,7 +45,6 @@ import { formatTimeHHMM } from '../../utils/formatters'
 import './MonitorBoxScreen.css'
 
 const HISTORY_LIMIT = 8
-const MAX_PASSCODE_ATTEMPTS = 3
 
 function extractBoxSnapshot(snapshot) {
   const boxBlock =
@@ -91,7 +90,6 @@ export default function MonitorBoxScreen() {
   const [gateState, setGateState] = useState('checking')
   const [accessMeta, setAccessMeta] = useState({
     intentosFallidos: 0,
-    intentosRestantes: MAX_PASSCODE_ATTEMPTS,
     bloqueadoEn: null
   })
   const [passcode, setPasscode] = useState('')
@@ -146,8 +144,6 @@ export default function MonitorBoxScreen() {
       if (err?.status === 423) {
         setAccessMeta((prev) => ({
           ...prev,
-          intentosFallidos: MAX_PASSCODE_ATTEMPTS,
-          intentosRestantes: 0,
           bloqueadoEn: err?.data?.bloqueado_en || prev.bloqueadoEn
         }))
         lockMonitorLocally('locked_out')
@@ -168,11 +164,9 @@ export default function MonitorBoxScreen() {
       const isBlocked = Boolean(status?.bloqueado ?? status?.monitor_box_bloqueado)
       const isConfigured = status?.clave_configurada !== false && status?.configurada !== false
       const failedCount = Number(status?.intentos_fallidos ?? status?.intentos_fallidos_box ?? 0) || 0
-      const remaining = Number(status?.intentos_restantes ?? Math.max(0, MAX_PASSCODE_ATTEMPTS - failedCount))
 
       setAccessMeta({
         intentosFallidos: failedCount,
-        intentosRestantes: remaining,
         bloqueadoEn: status?.bloqueado_en || null
       })
 
@@ -367,7 +361,6 @@ export default function MonitorBoxScreen() {
         setPasscode('')
         setAccessMeta({
           intentosFallidos: 0,
-          intentosRestantes: MAX_PASSCODE_ATTEMPTS,
           bloqueadoEn: null
         })
         await audioQueueRef.current?.unlock()
@@ -378,29 +371,24 @@ export default function MonitorBoxScreen() {
 
       if (result.status === 423 || result.data?.bloqueado || result.data?.monitor_box_bloqueado) {
         setPasscode('')
-        setAccessMeta({
-          intentosFallidos: MAX_PASSCODE_ATTEMPTS,
-          intentosRestantes: 0,
+        setAccessMeta((prev) => ({
+          ...prev,
           bloqueadoEn: result.data?.bloqueado_en || null
-        })
+        }))
         setGateState('locked_out')
         return
       }
 
       if (result.status === 401) {
         const failed = Number(result.data?.intentos_fallidos ?? 0)
-        const remaining = Number(
-          result.data?.intentos_restantes ?? Math.max(0, MAX_PASSCODE_ATTEMPTS - failed)
-        )
         setAccessMeta((prev) => ({
           ...prev,
-          intentosFallidos: failed || prev.intentosFallidos + 1,
-          intentosRestantes: remaining
+          intentosFallidos: failed || prev.intentosFallidos + 1
         }))
         setUnlockError(
           result.data?.detail ||
             result.data?.error ||
-            `Clave incorrecta. Intentos restantes: ${remaining} de ${MAX_PASSCODE_ATTEMPTS}.`
+            'Clave incorrecta. Verificá la clave ingresada.'
         )
         return
       }
@@ -474,7 +462,7 @@ export default function MonitorBoxScreen() {
               </div>
               <h2>Monitor de Box bloqueado — Solicite restitución a Jefatura</h2>
               <p>
-                Se superó el límite de {MAX_PASSCODE_ATTEMPTS} intentos fallidos. Por seguridad,
+                Se superó el límite de intentos fallidos. Por seguridad,
                 este monitor permanecerá bloqueado hasta que Jefatura realice la restitución desde
                 el panel de supervisión.
               </p>
@@ -551,11 +539,6 @@ export default function MonitorBoxScreen() {
                   {unlockError}
                 </div>
               )}
-
-              <div className="mon-box__attempts-hint">
-                Intentos disponibles: <strong>{accessMeta.intentosRestantes}</strong> de{' '}
-                {MAX_PASSCODE_ATTEMPTS}
-              </div>
 
               <button
                 type="submit"
