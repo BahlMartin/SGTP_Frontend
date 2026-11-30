@@ -1,9 +1,21 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import {
+  opencvCspSafePlugin,
+  vercelPreviewCspPlugin
+} from './vite-plugins/cspSafeOcrPlugin.js'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), opencvCspSafePlugin(), vercelPreviewCspPlugin()],
+  resolve: {
+    alias: [
+      {
+        find: /^onnxruntime-web$/,
+        replacement: 'onnxruntime-web/wasm'
+      }
+    ]
+  },
   server: {
     proxy: {
       '/api': {
