@@ -118,12 +118,46 @@
   left: 0;
   right: 0;
   z-index: 50;
-  max-height: 240px;
+  max-height: 280px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   border: 1px solid var(--border-card);
   border-radius: var(--radius-md);
   background: #ffffff;
   box-shadow: var(--shadow-lg);
+}
+
+.studies-selector__dropdown::-webkit-scrollbar {
+  width: 14px;
+}
+
+.studies-selector__dropdown::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-left: 1px solid #e2e8f0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.studies-selector__dropdown::-webkit-scrollbar-thumb {
+  background-color: #94a3b8;
+  border-radius: 999px;
+  border: 2px solid #f1f5f9;
+  min-height: 36px;
+}
+
+.studies-selector__dropdown::-webkit-scrollbar-thumb:hover {
+  background-color: #64748b;
+}
+
+.studies-selector__dropdown::-webkit-scrollbar-thumb:active {
+  background-color: #475569;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .studies-selector__dropdown {
+    scrollbar-width: auto;
+    scrollbar-color: #94a3b8 #f1f5f9;
+  }
 }
 
 .studies-selector__status {

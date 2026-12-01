@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Check, Search, Sparkles, X } from 'lucide-react'
 import { fetchStudiesApi } from '../../services/studyService'
+import { rankStudiesByQuery } from '../../utils/studySearchSort'
 import './StudiesSelector.css'
 
 /**
@@ -49,9 +50,10 @@ export default function StudiesSelector({
       try {
         const studiesFromApi = await fetchStudiesApi(query)
         if (isCurrentSearch) {
-          setStudiesResults(
-            studiesFromApi.filter((study) => study?.id && study?.nombre && study.activo)
+          const activeStudies = studiesFromApi.filter(
+            (study) => study?.id && study?.nombre && study.activo
           )
+          setStudiesResults(rankStudiesByQuery(activeStudies, query))
         }
       } catch (error) {
         console.error('Error al buscar estudios:', error)

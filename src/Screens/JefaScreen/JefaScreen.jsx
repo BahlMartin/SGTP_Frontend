@@ -28,6 +28,7 @@ import {
 } from '../../services/ticketService'
 import { getTodayLocalDateString } from '../../utils/formatters'
 import { computePerformedStudySummaries } from '../../utils/studyReportUtils'
+import { filterAndRankStudies } from '../../utils/studySearchSort'
 
 export default function JefaScreen() {
   const { userData } = useAuth()
@@ -92,9 +93,8 @@ export default function JefaScreen() {
 
   const labStudies = useMemo(() => {
     const studies = computePerformedStudySummaries(studyTickets, studiesDate).byStudy
-    const query = studiesSearch.trim().toLocaleLowerCase('es')
-    return query
-      ? studies.filter((study) => study.nombre.toLocaleLowerCase('es').includes(query))
+    return studiesSearch.trim()
+      ? filterAndRankStudies(studies, studiesSearch)
       : studies
   }, [studyTickets, studiesDate, studiesSearch])
 

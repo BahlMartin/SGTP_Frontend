@@ -30,6 +30,7 @@ import {
   fetchOcrConfigApi
 } from '../../services/ocrService'
 import { fetchStudiesApi } from '../../services/studyService'
+import { rankStudiesByQuery } from '../../utils/studySearchSort'
 import RecipeAiRedactionEditor from './RecipeAiRedactionEditor'
 import RecipeManualCropSelector from './RecipeManualCropSelector'
 import RecipeWebcamCapture from './RecipeWebcamCapture'
@@ -636,9 +637,10 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
       try {
         const studies = await fetchStudiesApi(query)
         if (isCurrent) {
-          setLineSearchResults(
-            studies.filter((study) => study?.id && study?.nombre && study.activo)
+          const activeStudies = studies.filter(
+            (study) => study?.id && study?.nombre && study.activo
           )
+          setLineSearchResults(rankStudiesByQuery(activeStudies, query))
         }
       } catch (err) {
         console.error('Error al buscar estudios desde renglón OCR:', err)

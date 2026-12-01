@@ -262,26 +262,40 @@
   max-height: 420px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding-right: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-card, #cbd5e1) transparent;
 }
 
 .jefa-screen__matrix-table::-webkit-scrollbar {
-  width: 5px;
+  width: 14px;
 }
 
 .jefa-screen__matrix-table::-webkit-scrollbar-track {
-  background: transparent;
+  background: #f1f5f9;
+  border-left: 1px solid #e2e8f0;
+  border-radius: 8px;
 }
 
 .jefa-screen__matrix-table::-webkit-scrollbar-thumb {
-  background: var(--border-card, #cbd5e1);
-  border-radius: 4px;
+  background-color: #94a3b8;
+  border-radius: 999px;
+  border: 2px solid #f1f5f9;
+  min-height: 36px;
 }
 
 .jefa-screen__matrix-table::-webkit-scrollbar-thumb:hover {
-  background: var(--medical-primary, #3b82f6);
+  background-color: #64748b;
+}
+
+.jefa-screen__matrix-table::-webkit-scrollbar-thumb:active {
+  background-color: #475569;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .jefa-screen__matrix-table {
+    scrollbar-width: auto;
+    scrollbar-color: #94a3b8 #f1f5f9;
+  }
 }
 
 .jefa-screen__matrix-row {

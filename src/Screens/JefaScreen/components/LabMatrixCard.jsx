@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Search, X, Calendar, Clock, Pencil, BookOpen, Layers } from 'lucide-react'
 import { getTodayLocalDateString } from '../../../utils/formatters'
 import { fetchStudiesApi, updateStudyApi } from '../../../services/studyService'
+import { rankStudiesByQuery } from '../../../utils/studySearchSort'
 import EditStudyDelayModal from './EditStudyDelayModal/EditStudyDelayModal'
 import './LabMatrixCard.css'
 
@@ -47,7 +48,10 @@ export default function LabMatrixCard({
         fetchStudiesApi(catalogSearch)
           .then((data) => {
             if (isMounted) {
-              setCatalogStudies(Array.isArray(data) ? data : [])
+              const items = Array.isArray(data) ? data : []
+              setCatalogStudies(
+                catalogSearch.trim() ? rankStudiesByQuery(items, catalogSearch) : items
+              )
             }
           })
           .catch((err) => {

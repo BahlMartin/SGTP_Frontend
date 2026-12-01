@@ -8,8 +8,42 @@
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   z-index: 50;
-  max-height: 240px;
+  max-height: 280px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.patient-dropdown::-webkit-scrollbar {
+  width: 14px;
+}
+
+.patient-dropdown::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-left: 1px solid #e2e8f0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.patient-dropdown::-webkit-scrollbar-thumb {
+  background-color: #94a3b8;
+  border-radius: 999px;
+  border: 2px solid #f1f5f9;
+  min-height: 36px;
+}
+
+.patient-dropdown::-webkit-scrollbar-thumb:hover {
+  background-color: #64748b;
+}
+
+.patient-dropdown::-webkit-scrollbar-thumb:active {
+  background-color: #475569;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .patient-dropdown {
+    scrollbar-width: auto;
+    scrollbar-color: #94a3b8 #f1f5f9;
+  }
 }
 
 .patient-dropdown__status {
