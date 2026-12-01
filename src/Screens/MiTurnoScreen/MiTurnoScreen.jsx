@@ -34,10 +34,10 @@ const TRACKING_STORAGE_KEY = 'sgtp_mi_turno_tracking'
 const FALLBACK_POLL_MS = 12000
 
 const TURN_PREFIXES = [
-  { code: 'Ext', label: 'Extracción' },
-  { code: 'G', label: 'Guardia' },
-  { code: 'Med', label: 'Médicos' },
-  { code: 'Csl', label: 'Consulta' }
+  { code: 'Ext', label: 'Extracción', tone: 'extraccion' },
+  { code: 'G', label: 'Guardia', tone: 'guardia' },
+  { code: 'Med', label: 'Médicos', tone: 'medicos' },
+  { code: 'Csl', label: 'Consulta', tone: 'consulta' }
 ]
 
 const VALID_TURN_REGEX = /^(Ext|G|Med|Csl)-\d{2,}$/
@@ -391,6 +391,7 @@ export default function MiTurnoScreen() {
   const [wakeLockActive, setWakeLockActive] = useState(false)
 
   const [pushLoading, setPushLoading] = useState(false)
+  const [pushPermissionReady, setPushPermissionReady] = useState(false)
   const [pushSubscribedTurn, setPushSubscribedTurn] = useState('')
   const [pushEndpoint, setPushEndpoint] = useState('')
   const [pushMessage, setPushMessage] = useState('')
@@ -399,6 +400,7 @@ export default function MiTurnoScreen() {
   const soundMutedRef = useRef(soundMuted)
   const wakeLockRef = useRef(null)
   const lastAlertKeyRef = useRef('')
+  const unsubscribedFinishedTurnRef = useRef('')
 
   useEffect(() => {
     trackedTurnoRef.current = trackedTurno
@@ -435,10 +437,53 @@ export default function MiTurnoScreen() {
 
   const vapidPublicKey = snapshot?.vapid_public_key || ''
 
-  // Sincroniza suscripción push existente cuando cambia el turno seguido
+  const stageInfo = useMemo(
+    () => (trackedTurno ? resolveStagePresentation(miTurnoData, trackedTurno) : null),
+    [miTurnoData, trackedTurno]
+  )
+  const stageTone = stageInfo?.tone || ''
+  const stageNotFound = Boolean(stageInfo?.notFound)
+
+  // Verifica en el montaje si ya hay permiso + suscripción Web Push activa en el navegador
+  useEffect(() => {
+    if (!isSecureContext || !supportsWebPush) return undefined
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+      return undefined
+    }
+
+    let cancelled = false
+
+    const checkExistingSubscription = async () => {
+      try {
+        const registration = await navigator.serviceWorker.getRegistration('/sw.js')
+        if (!registration || cancelled) return
+
+        const existingSub = await registration.pushManager.getSubscription()
+        if (!existingSub || cancelled) return
+
+        setPushEndpoint(existingSub.endpoint || '')
+        setPushPermissionReady(true)
+      } catch {
+        // Ignorar si no se puede consultar el Service Worker
+      }
+    }
+
+    checkExistingSubscription()
+    return () => {
+      cancelled = true
+    }
+  }, [isSecureContext, supportsWebPush])
+
+  // Sincroniza suscripción push existente cuando se sigue un turno activo (nunca si finalizó o se canceló)
   useEffect(() => {
     if (!trackedTurno || !isSecureContext || !supportsWebPush) return undefined
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+      return undefined
+    }
+    if (!miTurnoData || stageTone === 'finished' || stageTone === 'cancelled') {
+      return undefined
+    }
+    if (!pushPermissionReady || pushSubscribedTurn === trackedTurno) {
       return undefined
     }
 
@@ -456,6 +501,7 @@ export default function MiTurnoScreen() {
         if (cancelled) return
         setPushSubscribedTurn(trackedTurno)
         setPushEndpoint(existingSub.endpoint || '')
+        setPushMessage(`Notificaciones en segundo plano activadas para ${trackedTurno}.`)
       } catch {
         // Si falla la sincronización silenciosa, el usuario puede reactivar manualmente
       }
@@ -465,7 +511,29 @@ export default function MiTurnoScreen() {
     return () => {
       cancelled = true
     }
-  }, [trackedTurno, isSecureContext, supportsWebPush])
+  }, [
+    trackedTurno,
+    miTurnoData,
+    stageTone,
+    pushPermissionReady,
+    pushSubscribedTurn,
+    isSecureContext,
+    supportsWebPush
+  ])
+
+  // Cuando la atención finaliza, mantiene visible la tarjeta en pantalla pero limpia localStorage y push
+  useEffect(() => {
+    if (!trackedTurno || stageTone !== 'finished' || stageNotFound) {
+      return
+    }
+
+    saveStoredTurn('')
+
+    if (pushEndpoint && unsubscribedFinishedTurnRef.current !== trackedTurno) {
+      unsubscribedFinishedTurnRef.current = trackedTurno
+      unsubscribePushApi(pushEndpoint, trackedTurno).catch(() => {})
+    }
+  }, [trackedTurno, stageTone, stageNotFound, pushEndpoint])
 
   const triggerCallFeedback = useCallback(({ canal, numeroLlamado, boxNumero, intentos }) => {
     const cleanTurn = normalizeTurnInput(numeroLlamado) || trackedTurnoRef.current
@@ -524,7 +592,10 @@ export default function MiTurnoScreen() {
         setMiTurnoData(data)
 
         const stage = resolveStagePresentation(data, target)
-        if (stage.isCalling) {
+        if (stage.tone === 'finished' && !stage.notFound) {
+          saveStoredTurn('')
+          setPushSubscribedTurn('')
+        } else if (stage.isCalling) {
           triggerCallFeedback({
             canal: stage.canal || 'admision',
             numeroLlamado: target,
@@ -711,11 +782,13 @@ export default function MiTurnoScreen() {
   }, [trackedTurno, loadSnapshot, loadMiTurno])
 
   const handleSelectPrefix = (code) => {
+    if (trackedTurno) return
     setSelectedPrefix(code)
     setFormError('')
   }
 
   const handleNumberChange = (e) => {
+    if (trackedTurno) return
     const value = e.target.value
     setFormError('')
 
@@ -728,11 +801,12 @@ export default function MiTurnoScreen() {
       return
     }
 
-    setNumberInput(value)
+    setNumberInput(value.replace(/\D/g, '').slice(0, 4))
   }
 
   const handleTrackSubmit = (e) => {
     e.preventDefault()
+    if (trackedTurno) return
     setFormError('')
 
     const raw = numberInput.trim()
@@ -754,6 +828,8 @@ export default function MiTurnoScreen() {
     setSelectedPrefix(parts.prefix)
     setNumberInput(parts.number)
     lastAlertKeyRef.current = ''
+    unsubscribedFinishedTurnRef.current = ''
+    setMiTurnoData(null)
     setPushMessage('')
 
     // Desbloquear Web Audio con el gesto del usuario
@@ -768,7 +844,7 @@ export default function MiTurnoScreen() {
 
   const handleStopTracking = async () => {
     const prevTurn = trackedTurno
-    if (pushEndpoint && prevTurn) {
+    if (pushEndpoint && prevTurn && unsubscribedFinishedTurnRef.current !== prevTurn) {
       try {
         await unsubscribePushApi(pushEndpoint, prevTurn)
       } catch {
@@ -777,6 +853,7 @@ export default function MiTurnoScreen() {
     }
 
     lastAlertKeyRef.current = ''
+    unsubscribedFinishedTurnRef.current = ''
     setTrackedTurno('')
     setMiTurnoData(null)
     setMiTurnoError('')
@@ -796,7 +873,7 @@ export default function MiTurnoScreen() {
   }
 
   const handleEnablePush = async () => {
-    if (!trackedTurno || !isSecureContext || !supportsWebPush) return
+    if (!isSecureContext || !supportsWebPush) return
     setPushLoading(true)
     setPushMessage('')
 
@@ -824,6 +901,7 @@ export default function MiTurnoScreen() {
 
       const permission = await Notification.requestPermission()
       if (permission !== 'granted') {
+        setPushPermissionReady(false)
         setPushMessage(
           'Permiso de notificaciones no otorgado. Habilitalo desde la configuración del navegador.'
         )
@@ -863,18 +941,31 @@ export default function MiTurnoScreen() {
         }
       }
 
-      await subscribePushApi(trackedTurno, subscription)
-      setPushSubscribedTurn(trackedTurno)
       setPushEndpoint(subscription.endpoint || '')
-      setPushMessage(`Notificaciones en segundo plano activadas para ${trackedTurno}.`)
+      setPushPermissionReady(true)
 
-      try {
-        await registration.showNotification('SGTP · Notificaciones activadas', {
-          body: `Te avisaremos cuando llamen al turno ${trackedTurno}`,
-          tag: 'sgtp-push-ready'
-        })
-      } catch {
-        // Algunas plataformas restringen showNotification fuera del evento push
+      const currentTurn = trackedTurnoRef.current
+      const canBindCurrentTurn =
+        Boolean(currentTurn) && stageTone !== 'finished' && stageTone !== 'cancelled'
+
+      if (canBindCurrentTurn) {
+        await subscribePushApi(currentTurn, subscription)
+        setPushSubscribedTurn(currentTurn)
+        setPushMessage(`Notificaciones en segundo plano activadas para ${currentTurn}.`)
+
+        try {
+          await registration.showNotification('SGTP · Notificaciones activadas', {
+            body: `Te avisaremos cuando llamen al turno ${currentTurn}`,
+            tag: 'sgtp-push-ready'
+          })
+        } catch {
+          // Algunas plataformas restringen showNotification fuera del evento push
+        }
+      } else {
+        setPushSubscribedTurn('')
+        setPushMessage(
+          'Notificaciones listas. Ahora ingresá tu turno abajo para recibir avisos.'
+        )
       }
     } catch (err) {
       setPushMessage(
@@ -886,11 +977,38 @@ export default function MiTurnoScreen() {
   }
 
   const handleDisablePush = async () => {
-    if (!pushEndpoint) return
     setPushLoading(true)
     try {
-      await unsubscribePushApi(pushEndpoint, trackedTurno)
+      let endpointToUnsubscribe = pushEndpoint
+      let browserSubscription = null
+
+      if (isSecureContext && supportsWebPush) {
+        try {
+          const registration = await navigator.serviceWorker.getRegistration('/sw.js')
+          browserSubscription = await registration?.pushManager?.getSubscription()
+          if (!endpointToUnsubscribe && browserSubscription?.endpoint) {
+            endpointToUnsubscribe = browserSubscription.endpoint
+          }
+        } catch {
+          // Ignorar error al consultar Service Worker
+        }
+      }
+
+      if (endpointToUnsubscribe) {
+        if (trackedTurno) {
+          await unsubscribePushApi(endpointToUnsubscribe, trackedTurno)
+        } else {
+          await unsubscribePushApi(endpointToUnsubscribe, '').catch(() => {})
+        }
+      }
+
+      if (browserSubscription) {
+        await browserSubscription.unsubscribe().catch(() => {})
+      }
+
       setPushSubscribedTurn('')
+      setPushPermissionReady(false)
+      setPushEndpoint('')
       setPushMessage('Notificaciones en segundo plano desactivadas.')
     } catch {
       setPushMessage('No se pudo desactivar la notificación en este momento.')
@@ -899,20 +1017,33 @@ export default function MiTurnoScreen() {
     }
   }
 
-  const stageInfo = useMemo(
-    () => (trackedTurno ? resolveStagePresentation(miTurnoData, trackedTurno) : null),
-    [miTurnoData, trackedTurno]
-  )
-
   const admisionData = useMemo(() => extractAreaSnapshot(snapshot, 'admision'), [snapshot])
   const boxesData = useMemo(() => extractAreaSnapshot(snapshot, 'boxes'), [snapshot])
   const currentTabData = activeTab === 'admision' ? admisionData : boxesData
-  const isPushActiveForCurrentTurn = Boolean(trackedTurno && pushSubscribedTurn === trackedTurno)
+
+  const isFormLocked = Boolean(trackedTurno)
+  const activePrefixTone = useMemo(() => {
+    const found = TURN_PREFIXES.find((item) => item.code === selectedPrefix)
+    return found ? found.tone : 'extraccion'
+  }, [selectedPrefix])
+
+  const isPushActiveForCurrentTurn = Boolean(
+    trackedTurno &&
+      pushSubscribedTurn === trackedTurno &&
+      stageTone !== 'finished' &&
+      stageTone !== 'cancelled'
+  )
+  const isPushReadyWithoutTurn = Boolean(pushPermissionReady && !isPushActiveForCurrentTurn)
+  const visiblePushMessage =
+    pushMessage ||
+    (isPushReadyWithoutTurn && !trackedTurno
+      ? 'Notificaciones listas. Ahora ingresá tu turno abajo para recibir avisos.'
+      : '')
 
   return (
     <div className="mi-turno-page">
       <div className="mi-turno-shell">
-        {/* Cabecera */}
+        {/* 1. Cabecera */}
         <header className="mi-turno-header">
           <div className="mi-turno-brand">
             <div className="mi-turno-brand__logo" aria-hidden="true">
@@ -949,13 +1080,82 @@ export default function MiTurnoScreen() {
           </div>
         </header>
 
-        {/* Tarjeta superior: Seguí tu turno */}
+        {/* 2. Tarjeta independiente superior: Activar notificaciones */}
+        <section className="mi-turno-card mi-turno-push-card" aria-label="Notificaciones de aviso">
+          {!isSecureContext ? (
+            <div className="mi-turno-https-tip">
+              <AlertTriangle size={18} />
+              <span>
+                Para activar notificaciones con pantalla bloqueada, abrí este enlace desde HTTPS.
+              </span>
+            </div>
+          ) : supportsWebPush ? (
+            <>
+              {isPushActiveForCurrentTurn ? (
+                <button
+                  type="button"
+                  className="mi-turno-push-btn mi-turno-push-btn--active"
+                  onClick={handleDisablePush}
+                  disabled={pushLoading}
+                >
+                  <BellOff size={18} />
+                  {pushLoading
+                    ? 'Actualizando...'
+                    : `Notificaciones activas para ${trackedTurno} (desactivar)`}
+                </button>
+              ) : isPushReadyWithoutTurn ? (
+                <button
+                  type="button"
+                  className="mi-turno-push-btn mi-turno-push-btn--active"
+                  onClick={handleDisablePush}
+                  disabled={pushLoading}
+                >
+                  <BellOff size={18} />
+                  {pushLoading ? 'Actualizando...' : 'Notificaciones listas (desactivar)'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="mi-turno-push-btn"
+                  onClick={handleEnablePush}
+                  disabled={pushLoading}
+                >
+                  <Bell size={18} />
+                  {pushLoading
+                    ? 'Activando notificaciones...'
+                    : 'Activar notificaciones en segundo plano'}
+                </button>
+              )}
+
+              {visiblePushMessage && (
+                <div className="mi-turno-push-status">{visiblePushMessage}</div>
+              )}
+            </>
+          ) : isIosDevice ? (
+            <div className="mi-turno-ios-tip">
+              <Info size={18} />
+              <span>
+                En iPhone mantené esta pantalla abierta para escuchar el aviso, o agregala a la
+                pantalla de inicio para habilitar notificaciones.
+              </span>
+            </div>
+          ) : (
+            <div className="mi-turno-ios-tip">
+              <Info size={18} />
+              <span>
+                Mantené esta pantalla abierta para ver y escuchar el aviso cuando te llamen.
+              </span>
+            </div>
+          )}
+        </section>
+
+        {/* 3. Tarjeta: Seguí tu turno */}
         <section className="mi-turno-card" aria-labelledby="seguir-turno-title">
           <h2 id="seguir-turno-title" className="mi-turno-card__title">
             Seguí tu turno
           </h2>
           <p className="mi-turno-card__hint">
-            Tocá la letra de tu ticket e ingresá el número (o pegá el código completo, ej: Ext-01).
+            Elegí la categoría de tu ticket e ingresá solo el número (ej: 01).
           </p>
 
           <div className="mi-turno-prefixes" role="group" aria-label="Prefijos de turno">
@@ -964,7 +1164,8 @@ export default function MiTurnoScreen() {
                 key={item.code}
                 type="button"
                 onClick={() => handleSelectPrefix(item.code)}
-                className={`mi-turno-prefix-pill ${
+                disabled={isFormLocked}
+                className={`mi-turno-prefix-pill mi-turno-prefix-pill--${item.tone} ${
                   selectedPrefix === item.code ? 'mi-turno-prefix-pill--active' : ''
                 }`}
                 aria-pressed={selectedPrefix === item.code}
@@ -975,28 +1176,52 @@ export default function MiTurnoScreen() {
             ))}
           </div>
 
-          <form className="mi-turno-form" onSubmit={handleTrackSubmit} noValidate>
+          <form
+            className={`mi-turno-form ${isFormLocked ? 'mi-turno-form--locked' : ''}`}
+            onSubmit={handleTrackSubmit}
+            noValidate
+          >
             <div className="mi-turno-input-row">
               <div className="mi-turno-input-wrap">
-                <span className="mi-turno-input-prefix-badge">{selectedPrefix}</span>
+                <span
+                  className={`mi-turno-input-prefix-badge mi-turno-input-prefix-badge--${activePrefixTone}`}
+                >
+                  {selectedPrefix}
+                </span>
                 <input
                   type="text"
-                  inputMode="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
                   autoComplete="off"
-                  autoCapitalize="characters"
                   className="mi-turno-input"
                   value={numberInput}
                   onChange={handleNumberChange}
-                  placeholder="Ej: 01 o Ext-01"
+                  placeholder="Ej: 01"
                   aria-label="Número de turno"
+                  disabled={isFormLocked}
                 />
               </div>
 
-              <button type="submit" className="mi-turno-submit-btn">
+              <button
+                type="submit"
+                className="mi-turno-submit-btn"
+                disabled={isFormLocked}
+              >
                 <Search size={17} />
                 Seguir
               </button>
             </div>
+
+            {isFormLocked && (
+              <div className="mi-turno-form-lock-hint" role="status">
+                <Info size={16} aria-hidden="true" />
+                <span>
+                  Estás siguiendo el turno <strong>{trackedTurno}</strong>. Para cambiar de turno,
+                  tocá «Quitar» abajo.
+                </span>
+              </div>
+            )}
 
             {formError && (
               <div className="mi-turno-form-error" role="alert">
@@ -1006,7 +1231,7 @@ export default function MiTurnoScreen() {
           </form>
         </section>
 
-        {/* Tarjeta de estado personal */}
+        {/* 4. Tarjeta de estado personal */}
         {trackedTurno && stageInfo && (
           <section
             className={`mi-turno-card mi-turno-personal mi-turno-personal--${stageInfo.tone}`}
@@ -1086,63 +1311,6 @@ export default function MiTurnoScreen() {
                   <Volume2 size={13} />
                   Aviso sonoro listo
                 </span>
-              )}
-            </div>
-
-            {/* Notificaciones Web Push (Android / iOS 16.4+ PWA) o aviso HTTPS / iOS Safari */}
-            <div className="mi-turno-push-box">
-              {!isSecureContext ? (
-                <div className="mi-turno-https-tip">
-                  <AlertTriangle size={18} />
-                  <span>
-                    Para activar notificaciones con pantalla bloqueada, abrí este enlace desde HTTPS.
-                  </span>
-                </div>
-              ) : supportsWebPush ? (
-                <>
-                  {!isPushActiveForCurrentTurn ? (
-                    <button
-                      type="button"
-                      className="mi-turno-push-btn"
-                      onClick={handleEnablePush}
-                      disabled={pushLoading}
-                    >
-                      <Bell size={18} />
-                      {pushLoading
-                        ? 'Activando notificaciones...'
-                        : 'Activar notificaciones en segundo plano'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="mi-turno-push-btn mi-turno-push-btn--active"
-                      onClick={handleDisablePush}
-                      disabled={pushLoading}
-                    >
-                      <BellOff size={18} />
-                      {pushLoading
-                        ? 'Actualizando...'
-                        : `Notificaciones activas para ${trackedTurno} (desactivar)`}
-                    </button>
-                  )}
-
-                  {pushMessage && <div className="mi-turno-push-status">{pushMessage}</div>}
-                </>
-              ) : isIosDevice ? (
-                <div className="mi-turno-ios-tip">
-                  <Info size={18} />
-                  <span>
-                    En iPhone mantené esta pantalla abierta para escuchar el aviso, o agregala a la
-                    pantalla de inicio para habilitar notificaciones.
-                  </span>
-                </div>
-              ) : (
-                <div className="mi-turno-ios-tip">
-                  <Info size={18} />
-                  <span>
-                    Mantené esta pantalla abierta para ver y escuchar el aviso cuando te llamen.
-                  </span>
-                </div>
               )}
             </div>
           </section>

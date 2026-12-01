@@ -167,15 +167,69 @@
 .mi-turno-prefix-pill__label {
   font-size: 0.66rem;
   font-weight: 500;
-  opacity: 0.82;
+  opacity: 0.88;
   margin-top: 0.1rem;
 }
 
+.mi-turno-prefix-pill--extraccion {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1e3a8a;
+}
+
+.mi-turno-prefix-pill--guardia {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.mi-turno-prefix-pill--medicos {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+
+.mi-turno-prefix-pill--consulta {
+  background: #fdf4ff;
+  border-color: #f0abfc;
+  color: #701a75;
+}
+
 .mi-turno-prefix-pill--active {
-  background: #0e7490;
-  border-color: #0e7490;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(14, 116, 144, 0.24);
+}
+
+.mi-turno-prefix-pill--extraccion.mi-turno-prefix-pill--active {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%);
+  border-color: #3b82f6;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.32);
+}
+
+.mi-turno-prefix-pill--guardia.mi-turno-prefix-pill--active {
+  background: linear-gradient(135deg, #991b1b 0%, #b91c1c 100%);
+  border-color: #ef4444;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.32);
+}
+
+.mi-turno-prefix-pill--medicos.mi-turno-prefix-pill--active {
+  background: linear-gradient(135deg, #065f46 0%, #047857 100%);
+  border-color: #10b981;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.32);
+}
+
+.mi-turno-prefix-pill--consulta.mi-turno-prefix-pill--active {
+  background: linear-gradient(135deg, #701a75 0%, #86198f 100%);
+  border-color: #d946ef;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(217, 70, 239, 0.32);
+}
+
+.mi-turno-prefix-pill:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .mi-turno-form {
@@ -208,15 +262,51 @@
   background: #ffffff;
 }
 
+.mi-turno-form--locked .mi-turno-input-wrap {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  cursor: not-allowed;
+}
+
+.mi-turno-form--locked .mi-turno-input-wrap:focus-within {
+  box-shadow: none;
+  border-color: #cbd5e1;
+}
+
 .mi-turno-input-prefix-badge {
   font-size: 0.92rem;
   font-weight: 700;
   color: #0e7490;
   background: #e0f2fe;
-  padding: 0.22rem 0.5rem;
+  border: 1px solid transparent;
+  padding: 0.22rem 0.55rem;
   border-radius: 7px;
   margin-right: 0.55rem;
   flex-shrink: 0;
+}
+
+.mi-turno-input-prefix-badge--extraccion {
+  background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%);
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+.mi-turno-input-prefix-badge--guardia {
+  background: linear-gradient(135deg, #991b1b 0%, #b91c1c 100%);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.mi-turno-input-prefix-badge--medicos {
+  background: linear-gradient(135deg, #065f46 0%, #047857 100%);
+  border-color: #10b981;
+  color: #ffffff;
+}
+
+.mi-turno-input-prefix-badge--consulta {
+  background: linear-gradient(135deg, #701a75 0%, #86198f 100%);
+  border-color: #d946ef;
+  color: #ffffff;
 }
 
 .mi-turno-input {
@@ -228,6 +318,11 @@
   font-weight: 600;
   color: #0f2d3f;
   min-width: 0;
+}
+
+.mi-turno-input:disabled {
+  color: #475569;
+  cursor: not-allowed;
 }
 
 .mi-turno-input::placeholder {
@@ -258,6 +353,26 @@
   opacity: 0.55;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+.mi-turno-form-lock-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+  line-height: 1.35;
+}
+
+.mi-turno-form-lock-hint svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: #0e7490;
 }
 
 .mi-turno-form-error {
@@ -452,14 +567,12 @@
   border: 1px solid #cffafe;
 }
 
-/* Sección Push Android / Tip iOS */
-.mi-turno-push-box {
-  margin-top: 0.85rem;
-  padding-top: 0.85rem;
-  border-top: 1px solid #e2edf3;
+/* Tarjeta independiente Push Android / Tip iOS */
+.mi-turno-push-card {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  padding: 0.85rem 1rem;
 }
 
 .mi-turno-push-btn {
