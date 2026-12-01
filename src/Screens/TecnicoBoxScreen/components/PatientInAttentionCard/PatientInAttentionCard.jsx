@@ -35,6 +35,7 @@ export default function PatientInAttentionCard({
   isCancelling = false,
   isModifyingStudies = false,
   isBoxOutOfService = false,
+  isBoxPaused = false,
   completedStudies = {},
   onToggleStudyCheck,
   onSelectAllStudies,
@@ -72,12 +73,14 @@ export default function PatientInAttentionCard({
           <button
             type="button"
             className="patient-attention-card__btn-call"
-            disabled={isCallingNext || Boolean(patientInBox) || isBoxOutOfService}
+            disabled={isCallingNext || Boolean(patientInBox) || isBoxOutOfService || isBoxPaused}
             onClick={onCallNext}
             title={
               isBoxOutOfService
                 ? 'El box está fuera de servicio. Solicite a la Jefa su habilitación para llamar pacientes.'
-                : undefined
+                : isBoxPaused
+                  ? 'El box está en pausa. Cambie a Disponible para llamar pacientes.'
+                  : undefined
             }
           >
             <Bell className="patient-attention-card__btn-icon" />
@@ -414,12 +417,18 @@ export default function PatientInAttentionCard({
           <p className="patient-attention-card__empty-title">
             {isBoxOutOfService
               ? 'Este box se encuentra fuera de servicio.'
-              : 'No hay paciente en atención en este puesto.'}
+              : isBoxPaused
+                ? 'Este box se encuentra en pausa breve.'
+                : 'No hay paciente en atención en este puesto.'}
           </p>
           <span className="patient-attention-card__empty-hint">
             {isBoxOutOfService ? (
               <>
                 Solicite a la <strong>Jefa de Laboratorio</strong> la habilitación del box para poder convocar pacientes de la cola multibox.
+              </>
+            ) : isBoxPaused ? (
+              <>
+                Cambie el estado del box a <strong>Disponible</strong> en el panel de control para volver a convocar pacientes.
               </>
             ) : (
               <>

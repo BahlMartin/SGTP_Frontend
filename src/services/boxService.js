@@ -14,6 +14,7 @@ function normalizeBoxStatus(rawStatus, isActive) {
 
   if (normalizedStatus === 'disponible') return 'Disponible'
   if (normalizedStatus === 'en atencion') return 'En atencion'
+  if (normalizedStatus === 'en pausa') return 'En pausa'
   if (normalizedStatus === 'fuera de servicio') return 'Fuera de servicio'
   if (isActive === false) return 'Fuera de servicio'
   return rawStatus || 'Disponible'
@@ -29,6 +30,7 @@ function serializeBoxStatus(rawStatus) {
 
   if (normalizedStatus === 'disponible') return 'Disponible'
   if (normalizedStatus === 'en atencion') return 'En atencion'
+  if (normalizedStatus === 'en pausa') return 'En pausa'
   if (normalizedStatus === 'fuera de servicio') return 'Fuera de servicio'
 
   throw new Error(`El estado de box "${rawStatus}" no es válido.`)

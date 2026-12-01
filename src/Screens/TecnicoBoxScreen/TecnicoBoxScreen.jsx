@@ -9,6 +9,7 @@ import ActiveBoxesCard from '../../components/ActiveBoxesCard/ActiveBoxesCard'
 import PatientInAttentionCard from './components/PatientInAttentionCard/PatientInAttentionCard'
 import MultiboxQueueCard from './components/MultiboxQueueCard/MultiboxQueueCard'
 import TicketModal from '../../components/TicketModal/TicketModal'
+import FloatingToast from '../../components/FloatingToast/FloatingToast'
 import './TecnicoBoxScreen.css'
 
 const SECONDARY_PANELS = [
@@ -18,6 +19,7 @@ const SECONDARY_PANELS = [
 ]
 
 export default function TecnicoBoxScreen() {
+  const [desktopLeftTab, setDesktopLeftTab] = useState('boxes')
   const [activeSecondaryPanel, setActiveSecondaryPanel] = useState(null)
   const [isOptionsMenuOpen, setIsOptionsMenuOpen] = useState(false)
   const [ticketToPrint, setTicketToPrint] = useState(null)
@@ -30,10 +32,13 @@ export default function TecnicoBoxScreen() {
     currentBoxKey,
     activeBoxData,
     isBoxOutOfService,
+    isBoxPaused,
     patientInBox,
     waitingQueue,
     completedStudies,
     feedbackMsg,
+    alertToast,
+    clearAlertToast,
     isProcessing,
     isCallingNext,
     callingTicketId,
@@ -329,22 +334,60 @@ export default function TecnicoBoxScreen() {
                   </div>
 
                   <div
-                    className={`box-screen__secondary-item ${
-                      activeSecondaryPanel === 'search' ? 'box-screen__secondary-item--active' : ''
-                    }`}
+                    className="box-screen__left-tabs"
+                    role="tablist"
+                    aria-label="Herramientas laterales de Box"
                   >
-                    <PatientSearch />
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={desktopLeftTab === 'boxes'}
+                      className={`box-screen__left-tab-btn ${
+                        desktopLeftTab === 'boxes' ? 'box-screen__left-tab-btn--active' : ''
+                      }`}
+                      onClick={() => setDesktopLeftTab('boxes')}
+                      title="Boxes de atención"
+                    >
+                      <Tv size={14} aria-hidden="true" />
+                      <span className="box-screen__left-tab-text">Boxes de atención</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={desktopLeftTab === 'search'}
+                      className={`box-screen__left-tab-btn ${
+                        desktopLeftTab === 'search' ? 'box-screen__left-tab-btn--active' : ''
+                      }`}
+                      onClick={() => setDesktopLeftTab('search')}
+                      title="Buscar paciente"
+                    >
+                      <Search size={14} aria-hidden="true" />
+                      <span className="box-screen__left-tab-text">Buscar paciente</span>
+                    </button>
                   </div>
 
                   <div
                     className={`box-screen__secondary-item ${
                       activeSecondaryPanel === 'boxes' ? 'box-screen__secondary-item--active' : ''
+                    } ${
+                      desktopLeftTab !== 'boxes' ? 'box-screen__secondary-item--desktop-hidden' : ''
                     }`}
                   >
                     <ActiveBoxesCard
                       canToggleStatus={false}
                       onSelectStaff={null}
                     />
+                  </div>
+
+                  <div
+                    className={`box-screen__secondary-item ${
+                      activeSecondaryPanel === 'search' ? 'box-screen__secondary-item--active' : ''
+                    } ${
+                      desktopLeftTab !== 'search' ? 'box-screen__secondary-item--desktop-hidden' : ''
+                    }`}
+                  >
+                    <PatientSearch />
                   </div>
                 </div>
               </div>
@@ -367,6 +410,7 @@ export default function TecnicoBoxScreen() {
               isCancelling={isCancelling}
               isModifyingStudies={isModifyingStudies}
               isBoxOutOfService={isBoxOutOfService}
+              isBoxPaused={isBoxPaused}
               completedStudies={completedStudies}
               onToggleStudyCheck={toggleStudyCheck}
               onSelectAllStudies={handleSelectAllStudies}
@@ -385,11 +429,18 @@ export default function TecnicoBoxScreen() {
               callingTicketId={callingTicketId}
               hasPatientInBox={Boolean(patientInBox)}
               isBoxOutOfService={isBoxOutOfService}
+              isBoxPaused={isBoxPaused}
               currentBoxNumber={currentBoxNumber}
             />
           </div>
         </div>
       </main>
+      <FloatingToast
+        message={alertToast?.message}
+        type={alertToast?.type || 'error'}
+        title={alertToast?.title}
+        onClose={clearAlertToast}
+      />
       {ticketToPrint && (
         <TicketModal
           ticket={ticketToPrint}

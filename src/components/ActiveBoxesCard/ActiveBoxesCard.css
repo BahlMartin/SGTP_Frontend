@@ -189,6 +189,10 @@
   border-left-color: var(--medical-primary, #0284c7);
 }
 
+.active-boxes-card__item--pausa {
+  border-left-color: #f59e0b;
+}
+
 .active-boxes-card__item--fuera {
   border-left-color: #ef4444;
   opacity: 0.88;
@@ -227,7 +231,7 @@
   font-weight: 600;
 }
 
-/* Píldoras de Estado (Verde #22c55e, Azul medical-primary, Rojo #ef4444 con texto blanco) */
+/* Píldoras de Estado (Verde #22c55e, Azul medical-primary, Ámbar #f59e0b, Rojo #ef4444 con texto blanco) */
 .active-boxes-card__pill {
   display: inline-flex;
   align-items: center;
@@ -247,6 +251,11 @@
 
 .active-boxes-card__pill--atencion {
   background: var(--medical-primary, #0284c7);
+  color: #ffffff;
+}
+
+.active-boxes-card__pill--pausa {
+  background: #f59e0b;
   color: #ffffff;
 }
 

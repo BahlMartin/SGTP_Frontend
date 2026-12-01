@@ -13,6 +13,7 @@ export default function BoxControlCard({
   const [isBoxListOpen, setIsBoxListOpen] = useState(false)
   const selectorRef = useRef(null)
   const isOutOfService = currentStatus === 'Fuera de servicio'
+  const isPaused = currentStatus === 'En pausa'
 
   const availableBoxes = useMemo(() => {
     const boxesByNumber = new Map(
@@ -158,16 +159,26 @@ export default function BoxControlCard({
         </button>
         <button
           type="button"
-          className={`box-control-card__status-btn box-control-card__status-btn--fuera ${
-            currentStatus === 'Fuera de servicio' ? 'box-control-card__status-btn--fuera-active' : ''
+          className={`box-control-card__status-btn box-control-card__status-btn--pausa ${
+            currentStatus === 'En pausa' ? 'box-control-card__status-btn--pausa-active' : ''
           }`}
-          onClick={() => onStatusChange('Fuera de servicio')}
-          disabled
-          title="Solo la Jefa de Laboratorio puede poner fuera de servicio o habilitar un box"
+          onClick={() => onStatusChange('En pausa')}
+          disabled={disabled || isOutOfService}
+          title={
+            isOutOfService
+              ? 'Solo la Jefa de Laboratorio puede habilitar un box fuera de servicio'
+              : 'Poner el box en pausa breve'
+          }
         >
-          Fuera de servicio
+          En pausa
         </button>
       </div>
+
+      {isPaused && !isOutOfService && (
+        <p className="box-control-card__pause-hint" role="status">
+          Box en pausa breve. Cambiá a Disponible para volver a llamar pacientes.
+        </p>
+      )}
 
       {isOutOfService && (
         <p className="box-control-card__out-of-service-hint" role="status">

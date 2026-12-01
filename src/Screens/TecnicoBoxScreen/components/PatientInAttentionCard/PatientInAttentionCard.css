@@ -8,8 +8,9 @@
 
 .patient-attention-card__header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
   margin-bottom: 18px;
   padding-bottom: 14px;
   border-bottom: 1px solid #f1f5f9;
@@ -28,29 +29,37 @@
 
 .patient-attention-card__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
 }
 
 .patient-attention-card__btn-recall {
   background: #fffbeb;
   color: #b45309;
   border: 1.5px solid #f59e0b;
-  font-size: 0.9rem;
-  font-weight: 700;
-  padding: 9px 14px;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: var(--radius-md);
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   cursor: pointer;
   transition: all 0.15s;
 }
 
-.patient-attention-card__btn-recall:hover:not(:disabled) {
-  background: #fef3c7;
-  border-color: #d97706;
-  color: #92400e;
+@media (hover: hover) and (pointer: fine) {
+  .patient-attention-card__btn-recall:hover:not(:disabled) {
+    background: #fef3c7;
+    border-color: #d97706;
+    color: #92400e;
+  }
 }
 
 .patient-attention-card__btn-recall:disabled {
@@ -112,67 +121,80 @@
 }
 
 .patient-attention-card__btn-icon {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 
 .patient-attention-card__btn-call {
   background: var(--medical-primary);
   color: #ffffff;
-  font-size: 0.92rem;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.82rem;
   font-weight: 600;
-  padding: 10px 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: var(--radius-md);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   border: none;
   cursor: pointer;
   transition: background 0.15s;
-}
-
-.patient-attention-card__btn-call:hover:not(:disabled) {
-  background: var(--medical-primary-hover);
 }
 
 .patient-attention-card__btn-finish {
   background: #22c55e;
   color: #ffffff;
-  font-size: 0.92rem;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.82rem;
   font-weight: 600;
-  padding: 10px 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
   border-radius: var(--radius-md);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   border: none;
   cursor: pointer;
   transition: background 0.15s;
-}
-
-.patient-attention-card__btn-finish:hover:not(:disabled) {
-  background: #16a34a;
 }
 
 .patient-attention-card__btn-cancel-turn {
   background: #ffffff;
   color: #dc2626;
   border: 1.5px solid #fca5a5;
-  font-size: 0.92rem;
+  height: 36px;
+  padding: 0 12px;
+  font-size: 0.82rem;
   font-weight: 600;
-  padding: 10px 16px;
+  white-space: nowrap;
+  flex-shrink: 0;
   border-radius: var(--radius-md);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   cursor: pointer;
   transition: all 0.15s;
 }
 
-.patient-attention-card__btn-cancel-turn:hover:not(:disabled) {
-  background: #fef2f2;
-  border-color: #ef4444;
-  color: #b91c1c;
+@media (hover: hover) and (pointer: fine) {
+  .patient-attention-card__btn-call:hover:not(:disabled) {
+    background: var(--medical-primary-hover);
+  }
+
+  .patient-attention-card__btn-finish:hover:not(:disabled) {
+    background: #16a34a;
+  }
+
+  .patient-attention-card__btn-cancel-turn:hover:not(:disabled) {
+    background: #fef2f2;
+    border-color: #ef4444;
+    color: #b91c1c;
+  }
 }
 
 .patient-attention-card__btn-cancel-turn:disabled {
@@ -244,6 +266,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 7px 14px;
   background: #b91c1c;
   color: #ffffff;
@@ -907,7 +931,25 @@
 }
 
 /* Responsividad adaptativa */
-@media (max-width: 960px) {
+@media (min-width: 1025px) and (max-width: 1240px) {
+  .patient-attention-card__actions {
+    gap: 5px;
+  }
+
+  .patient-attention-card__btn-call,
+  .patient-attention-card__btn-recall,
+  .patient-attention-card__btn-cancel-turn,
+  .patient-attention-card__btn-finish {
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 0.75rem;
+  }
+
+  .patient-attention-card__recall-badge {
+    padding: 1px 5px;
+    font-size: 0.68rem;
+  }
+
   .patient-attention-card__details {
     flex-direction: column;
     gap: 18px;
@@ -924,6 +966,54 @@
   }
 }
 
+@media (max-width: 900px) {
+  .patient-attention-card__details {
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .patient-ticket {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .patient-attention-card__studies-panel {
+    max-width: 100%;
+    min-width: 100%;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 860px) {
+  .patient-attention-card__actions {
+    gap: 6px;
+  }
+
+  .patient-attention-card__btn-call,
+  .patient-attention-card__btn-recall,
+  .patient-attention-card__btn-cancel-turn,
+  .patient-attention-card__btn-finish {
+    padding: 0 9px;
+    font-size: 0.77rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .patient-attention-card__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .patient-attention-card__btn-call,
+  .patient-attention-card__btn-recall,
+  .patient-attention-card__btn-cancel-turn,
+  .patient-attention-card__btn-finish {
+    width: 100%;
+    margin-left: 0;
+    justify-content: center;
+  }
+}
+
 @media (max-width: 580px) {
   .patient-ticket {
     flex-direction: column;
@@ -931,6 +1021,7 @@
 
   .patient-ticket__stub {
     width: 100%;
+    max-width: none;
     border-left: none;
     border-top: 2px dashed rgba(255, 255, 255, 0.45);
     padding: 16px;
@@ -953,11 +1044,15 @@
 
   .patient-attention-card__header {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
     gap: 12px;
   }
 
   .patient-attention-card__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
     width: 100%;
   }
 
@@ -965,7 +1060,8 @@
   .patient-attention-card__btn-recall,
   .patient-attention-card__btn-cancel-turn,
   .patient-attention-card__btn-finish {
-    flex: 1;
+    width: 100%;
+    margin-left: 0;
     justify-content: center;
   }
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useBox } from '../context/BoxContext'
 import { useTriageQueue } from '../context/TriageQueueContext'
 import { useAuth } from '../context/AuthContext'
@@ -28,6 +28,7 @@ export function useTecnicoBox() {
   const { userData } = useAuth()
   const { notice: feedbackMsg, showNotice: showNotification, clearNotice } = useFeedbackNotice(4000)
 
+  const [alertToast, setAlertToast] = useState(null)
   const [completedStudies, setCompletedStudies] = useState({})
   const [isCallingNext, setIsCallingNext] = useState(false)
   const [callingTicketId, setCallingTicketId] = useState(null)
@@ -36,6 +37,23 @@ export function useTecnicoBox() {
   const [isModifyingStudies, setIsModifyingStudies] = useState(false)
   const [isChangingStatus, setIsChangingStatus] = useState(false)
   const isProcessing = isCallingNext || Boolean(callingTicketId) || isFinishing || isCancelling || isModifyingStudies || isChangingStatus
+
+  const showAlertToast = useCallback((toastConfig) => {
+    if (!toastConfig) return
+    if (typeof toastConfig === 'string') {
+      setAlertToast({ type: 'error', title: 'Atención', message: toastConfig })
+      return
+    }
+    setAlertToast({
+      type: toastConfig.type || 'error',
+      title: toastConfig.title || null,
+      message: toastConfig.message || ''
+    })
+  }, [])
+
+  const clearAlertToast = useCallback(() => {
+    setAlertToast(null)
+  }, [])
 
   const currentBoxKey = `Box ${currentBoxNumber}`
   const activeBoxData = boxes.find(
@@ -47,6 +65,7 @@ export function useTecnicoBox() {
   }
 
   const isBoxOutOfService = activeBoxData?.estado === 'Fuera de servicio'
+  const isBoxPaused = activeBoxData?.estado === 'En pausa'
   const patientInBox = activeInBoxes[currentBoxKey]
   const matriculaTecnico = userData?.matricula || 'TEC-3391'
 
@@ -70,9 +89,23 @@ export function useTecnicoBox() {
   }, [userData?.rol])
 
   const handleSelectBox = async (newBoxNumber) => {
-    setCurrentBoxNumber(newBoxNumber)
+    if (Number(newBoxNumber) === Number(currentBoxNumber)) {
+      return
+    }
+
+    const hasActiveAttention = Boolean(patientInBox) || activeBoxData?.estado === 'En atencion'
+    if (hasActiveAttention) {
+      showAlertToast({
+        type: 'error',
+        title: 'Cambio de box bloqueado',
+        message: `No puede cambiar de box mientras atiende a un paciente en ${currentBoxKey}. Finalice o cancele la atención actual primero.`
+      })
+      return
+    }
+
     try {
       const updatedBox = await tomarBox(newBoxNumber)
+      setCurrentBoxNumber(newBoxNumber)
       if (updatedBox?.estado === 'Fuera de servicio') {
         showNotification(
           `Posicionado en Box ${newBoxNumber} (Fuera de servicio — solo la Jefa puede habilitarlo)`
@@ -82,20 +115,43 @@ export function useTecnicoBox() {
       }
     } catch (error) {
       console.error('Error al tomar box:', error)
+      showAlertToast({
+        type: 'error',
+        title: 'No se pudo cambiar de box',
+        message: error?.data?.detail || error?.message || 'No se pudo cambiar al box seleccionado.'
+      })
     }
   }
 
   const handleStatusChange = async (newStatus) => {
     if (isBoxOutOfService || newStatus === 'Fuera de servicio') {
-      showNotification('Solo la Jefa de Laboratorio puede habilitar o poner fuera de servicio un box.')
+      showAlertToast({
+        type: 'info',
+        title: 'Acción restringida',
+        message: 'Solo la Jefa de Laboratorio puede habilitar o poner fuera de servicio un box.'
+      })
       return
     }
+
+    if ((Boolean(patientInBox) || activeBoxData?.estado === 'En atencion') && newStatus !== 'En atencion') {
+      showAlertToast({
+        type: 'error',
+        title: 'Cambio de estado bloqueado',
+        message: `No puede cambiar el estado de ${currentBoxKey} mientras tiene un paciente en atención. Finalice o cancele la atención actual primero.`
+      })
+      return
+    }
+
     setIsChangingStatus(true)
     try {
       await changeBoxStatus(currentBoxNumber, newStatus)
       showNotification(`Estado de ${currentBoxKey} actualizado a: ${newStatus}`)
     } catch (error) {
-      alert(error.message)
+      showAlertToast({
+        type: 'error',
+        title: 'Atención',
+        message: error?.data?.detail || error?.message || 'No se pudo actualizar el estado del box.'
+      })
     } finally {
       setIsChangingStatus(false)
     }
@@ -103,7 +159,20 @@ export function useTecnicoBox() {
 
   const handleCallNext = async () => {
     if (isBoxOutOfService) {
-      alert('El box se encuentra fuera de servicio. Solicite a la Jefa de Laboratorio su habilitación para llamar pacientes.')
+      showAlertToast({
+        type: 'error',
+        title: 'Box fuera de servicio',
+        message: 'El box se encuentra fuera de servicio. Solicite a la Jefa de Laboratorio su habilitación para llamar pacientes.'
+      })
+      return
+    }
+
+    if (isBoxPaused) {
+      showAlertToast({
+        type: 'error',
+        title: 'Box en pausa',
+        message: 'El box está en pausa. Cambie el estado a Disponible antes de llamar pacientes.'
+      })
       return
     }
 
@@ -115,7 +184,11 @@ export function useTecnicoBox() {
         `Paciente ${calledTicket.paciente_nombre} ${calledTicket.paciente_apellido} (Llamado N° ${calledTicket.num_llamado}) convocado al ${currentBoxKey}`
       )
     } catch (error) {
-      alert(error.message || 'Error al convocar paciente.')
+      showAlertToast({
+        type: 'error',
+        title: 'No se pudo llamar',
+        message: error?.data?.detail || error?.message || 'Error al convocar paciente.'
+      })
     } finally {
       setIsCallingNext(false)
     }
@@ -208,12 +281,29 @@ export function useTecnicoBox() {
 
   const handleCallSpecificPatient = async (ticketId) => {
     if (isBoxOutOfService) {
-      alert('El box se encuentra fuera de servicio. Solicite a la Jefa de Laboratorio su habilitación para llamar pacientes.')
+      showAlertToast({
+        type: 'error',
+        title: 'Box fuera de servicio',
+        message: 'El box se encuentra fuera de servicio. Solicite a la Jefa de Laboratorio su habilitación para llamar pacientes.'
+      })
+      return
+    }
+
+    if (isBoxPaused) {
+      showAlertToast({
+        type: 'error',
+        title: 'Box en pausa',
+        message: 'El box está en pausa. Cambie el estado a Disponible antes de llamar pacientes.'
+      })
       return
     }
 
     if (patientInBox) {
-      alert(`El ${currentBoxKey} ya tiene un paciente en atención (${patientInBox.paciente_nombre} ${patientInBox.paciente_apellido}). Finalice la consulta actual antes de llamar a otro paciente.`)
+      showAlertToast({
+        type: 'error',
+        title: 'Box ocupado',
+        message: `El ${currentBoxKey} ya tiene un paciente en atención (${patientInBox.paciente_nombre} ${patientInBox.paciente_apellido}). Finalice la consulta actual antes de llamar a otro paciente.`
+      })
       return
     }
 
@@ -225,7 +315,11 @@ export function useTecnicoBox() {
         `Paciente ${calledTicket.paciente_nombre} ${calledTicket.paciente_apellido} convocado directamente a ${currentBoxKey}`
       )
     } catch (error) {
-      alert(error.message || 'Error al convocar al paciente.')
+      showAlertToast({
+        type: 'error',
+        title: 'No se pudo llamar',
+        message: error?.data?.detail || error?.message || 'Error al convocar al paciente.'
+      })
     } finally {
       setCallingTicketId(null)
     }
@@ -242,11 +336,15 @@ export function useTecnicoBox() {
     currentBoxKey,
     activeBoxData,
     isBoxOutOfService,
+    isBoxPaused,
     patientInBox,
     waitingQueue,
     refreshTickets,
     completedStudies,
     feedbackMsg,
+    alertToast,
+    showAlertToast,
+    clearAlertToast,
     isProcessing,
     isCallingNext,
     callingTicketId,

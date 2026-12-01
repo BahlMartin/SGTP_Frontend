@@ -12,6 +12,7 @@ export default function MultiboxQueueCard({
   callingTicketId = null,
   hasPatientInBox = false,
   isBoxOutOfService = false,
+  isBoxPaused = false,
   currentBoxNumber = 1
 }) {
   const { waitingQueue: queueFromContext } = useTriageQueue()
@@ -196,13 +197,15 @@ export default function MultiboxQueueCard({
                         type="button"
                         className="multibox-queue-card__btn-call-direct"
                         onClick={() => onCallSpecificPatient?.(ticketItem.id)}
-                        disabled={callingTicketId === ticketItem.id || hasPatientInBox || isBoxOutOfService}
+                        disabled={callingTicketId === ticketItem.id || hasPatientInBox || isBoxOutOfService || isBoxPaused}
                         title={
                           isBoxOutOfService
                             ? 'El box se encuentra fuera de servicio. Solicite a la Jefa su habilitación.'
-                            : hasPatientInBox
-                              ? 'Finalice la atención actual antes de convocar a otro paciente'
-                              : `Llamar inmediatamente al Box ${currentBoxNumber} ignorando orden de triage`
+                            : isBoxPaused
+                              ? 'El box está en pausa. Cambie a Disponible para llamar pacientes.'
+                              : hasPatientInBox
+                                ? 'Finalice la atención actual antes de convocar a otro paciente'
+                                : `Llamar inmediatamente al Box ${currentBoxNumber} ignorando orden de triage`
                         }
                         aria-label={`Llamar paciente ${ticketItem.paciente_nombre} ${ticketItem.paciente_apellido} al Box ${currentBoxNumber}`}
                       >

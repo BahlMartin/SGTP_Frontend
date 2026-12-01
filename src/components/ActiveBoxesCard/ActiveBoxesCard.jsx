@@ -8,6 +8,7 @@ import {
   UserX,
   Power,
   Activity,
+  PauseCircle,
   Filter,
   ChevronDown
 } from 'lucide-react'
@@ -29,7 +30,7 @@ export default function ActiveBoxesCard({
   } = useBox()
 
   const [isUpdatingBox, setIsUpdatingBox] = useState(null)
-  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'disponible' | 'en atencion' | 'fuera de servicio'
+  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'disponible' | 'en atencion' | 'en pausa' | 'fuera de servicio'
 
   // Auto-refresco periódico desactivado para probar WebSocket en tiempo real
   /*
@@ -63,16 +64,18 @@ export default function ActiveBoxesCard({
   const counts = useMemo(() => {
     let disponibles = 0
     let atencion = 0
+    let pausa = 0
     let fuera = 0
 
     for (const b of orderedBoxes) {
       const statusNorm = normalizeStatus(b.estado)
       if (statusNorm === 'disponible') disponibles++
       else if (statusNorm === 'en atencion') atencion++
+      else if (statusNorm === 'en pausa') pausa++
       else fuera++
     }
 
-    return { disponibles, atencion, fuera, total: orderedBoxes.length }
+    return { disponibles, atencion, pausa, fuera, total: orderedBoxes.length }
   }, [orderedBoxes])
 
   // Filtrar boxes según la opción seleccionada
@@ -82,8 +85,9 @@ export default function ActiveBoxesCard({
       const statusNorm = normalizeStatus(b.estado)
       if (statusFilter === 'disponible') return statusNorm === 'disponible'
       if (statusFilter === 'en atencion') return statusNorm === 'en atencion'
+      if (statusFilter === 'en pausa') return statusNorm === 'en pausa'
       if (statusFilter === 'fuera de servicio') {
-        return statusNorm !== 'disponible' && statusNorm !== 'en atencion'
+        return statusNorm === 'fuera de servicio'
       }
       return true
     })
@@ -110,13 +114,11 @@ export default function ActiveBoxesCard({
   }
 
   const getPillModifier = (estadoValue) => {
-    const normalized = String(estadoValue || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
+    const normalized = normalizeStatus(estadoValue)
 
     if (normalized === 'disponible') return 'active-boxes-card__pill--disponible'
     if (normalized === 'en atencion') return 'active-boxes-card__pill--atencion'
+    if (normalized === 'en pausa') return 'active-boxes-card__pill--pausa'
     return 'active-boxes-card__pill--fuera'
   }
 
@@ -164,6 +166,7 @@ export default function ActiveBoxesCard({
             <option value="all">Todos los boxes ({counts.total})</option>
             <option value="disponible">Disponibles ({counts.disponibles})</option>
             <option value="en atencion">En atención ({counts.atencion})</option>
+            <option value="en pausa">En pausa ({counts.pausa})</option>
             <option value="fuera de servicio">Fuera de servicio ({counts.fuera})</option>
           </select>
           <ChevronDown size={13} className="active-boxes-card__select-arrow" aria-hidden="true" />
@@ -202,7 +205,9 @@ export default function ActiveBoxesCard({
               ? 'disponibles'
               : statusFilter === 'en atencion'
                 ? 'en atención'
-                : 'fuera de servicio'}
+                : statusFilter === 'en pausa'
+                  ? 'en pausa'
+                  : 'fuera de servicio'}
             .{' '}
             <button
               type="button"
@@ -218,9 +223,11 @@ export default function ActiveBoxesCard({
           {filteredBoxes.map((box) => {
             const boxNumero = Number(box.numero)
             const estadoActual = box.estado || (box.activo === false ? 'Fuera de servicio' : 'Disponible')
-            const isDisponible = estadoActual === 'Disponible'
-            const isEnAtencion = estadoActual === 'En atencion'
-            const isFuera = estadoActual === 'Fuera de servicio'
+            const estadoNorm = normalizeStatus(estadoActual)
+            const isDisponible = estadoNorm === 'disponible'
+            const isEnAtencion = estadoNorm === 'en atencion'
+            const isEnPausa = estadoNorm === 'en pausa'
+            const isFuera = estadoNorm === 'fuera de servicio'
             const isBusy = isUpdatingBox === boxNumero
 
             const staff = box.personal_actual
@@ -230,7 +237,9 @@ export default function ActiveBoxesCard({
               ? 'active-boxes-card__item--disponible'
               : isEnAtencion
                 ? 'active-boxes-card__item--atencion'
-                : 'active-boxes-card__item--fuera'
+                : isEnPausa
+                  ? 'active-boxes-card__item--pausa'
+                  : 'active-boxes-card__item--fuera'
 
             return (
               <li key={box.id ?? boxNumero} className={`active-boxes-card__item ${itemModifierClass}`}>
@@ -254,8 +263,9 @@ export default function ActiveBoxesCard({
                   <span className={`active-boxes-card__pill ${getPillModifier(estadoActual)}`}>
                     {isDisponible && <CheckCircle2 size={11} aria-hidden="true" />}
                     {isEnAtencion && <Activity size={11} aria-hidden="true" />}
+                    {isEnPausa && <PauseCircle size={11} aria-hidden="true" />}
                     {isFuera && <AlertTriangle size={11} aria-hidden="true" />}
-                    {isEnAtencion ? 'En atención' : estadoActual}
+                    {isEnAtencion ? 'En atención' : isEnPausa ? 'En pausa' : estadoActual}
                   </span>
                 </div>
 
