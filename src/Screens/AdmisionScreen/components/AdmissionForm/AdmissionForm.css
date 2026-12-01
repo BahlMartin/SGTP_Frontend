@@ -257,10 +257,23 @@
   margin-left: auto;
 }
 
-.admission-form__reset-btn--header:hover:not(:disabled) {
+@media (hover: hover) and (pointer: fine) {
+  .admission-form__reset-btn--header:hover:not(:disabled) {
+    background: #fee2e2;
+    color: #b91c1c;
+    border-color: #fca5a5;
+  }
+}
+
+.admission-form__reset-btn--header:active:not(:disabled) {
   background: #fee2e2;
   color: #b91c1c;
   border-color: #fca5a5;
+}
+
+.admission-form__reset-btn--header:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
 }
 
 .admission-form__reset-btn--header:disabled {
@@ -440,11 +453,13 @@
   flex-shrink: 0;
 }
 
-.admission-form__recall-btn:hover:not(:disabled) {
-  background: #fef3c7;
-  border-color: #d97706;
-  color: #92400e;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .admission-form__recall-btn:hover:not(:disabled) {
+    background: #fef3c7;
+    border-color: #d97706;
+    color: #92400e;
+    transform: translateY(-1px);
+  }
 }
 
 .admission-form__recall-btn:disabled {
@@ -511,11 +526,13 @@
   flex-shrink: 0;
 }
 
-.admission-form__call-next-btn:hover:not(:disabled) {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.35);
+@media (hover: hover) and (pointer: fine) {
+  .admission-form__call-next-btn:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.35);
+  }
 }
 
 .admission-form__call-next-btn:disabled {
@@ -548,11 +565,13 @@
   flex-shrink: 0;
 }
 
-.admission-form__cancel-turno-btn:hover:not(:disabled) {
-  background: #fca5a5;
-  color: #991b1b;
-  border-color: #f87171;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .admission-form__cancel-turno-btn:hover:not(:disabled) {
+    background: #fca5a5;
+    color: #991b1b;
+    border-color: #f87171;
+    transform: translateY(-1px);
+  }
 }
 
 .admission-form__cancel-turno-btn:disabled {

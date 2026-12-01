@@ -157,7 +157,10 @@ export default function AdmissionForm({
     setSearchResults([])
   }
 
-  const handleResetForm = () => {
+  const handleResetForm = (event) => {
+    if (event?.detail > 0 && event.currentTarget) {
+      event.currentTarget.blur()
+    }
     if (searchTimeoutRef.current) {
       clearTimeout(searchTimeoutRef.current)
       searchTimeoutRef.current = null
