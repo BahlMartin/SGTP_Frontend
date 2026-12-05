@@ -85,7 +85,7 @@ export function extractClientIp(request) {
   return null
 }
 
-export default function middleware(request) {
+export default async function middleware(request) {
   const secFetchMode = (request.headers.get('sec-fetch-mode') || '').toLowerCase()
   const secFetchDest = (request.headers.get('sec-fetch-dest') || '').toLowerCase()
   const accept = (request.headers.get('accept') || '').toLowerCase()
@@ -105,34 +105,88 @@ export default function middleware(request) {
     })
   }
 
+  const proxySecret = (process.env.SGTP_PROXY_SECRET || '').trim()
+  if (!proxySecret) {
+    return new Response(null, { headers: { 'x-middleware-next': '1' } })
+  }
+
+  const backendOrigin = (process.env.SGTP_BACKEND_ORIGIN || 'https://sgtp-backend-1.onrender.com').replace(/\/+$/, '')
+  const incomingUrl = new URL(request.url)
+  const suffix = incomingUrl.pathname === '/api' ? '/' : (incomingUrl.pathname.replace(/^\/api/, '') || '/')
+  const targetUrl = `${backendOrigin}/app${suffix}${incomingUrl.search}`
+
   const requestHeaders = new Headers(request.headers)
-  requestHeaders.delete('x-sgtp-proxy-secret')
-  requestHeaders.delete('x-sgtp-client-ip')
+  for (const headerName of [
+    'host',
+    'connection',
+    'keep-alive',
+    'transfer-encoding',
+    'content-length',
+    'x-sgtp-proxy-secret',
+    'x-sgtp-client-ip'
+  ]) {
+    requestHeaders.delete(headerName)
+  }
   for (const key of Array.from(requestHeaders.keys())) {
     if (key.toLowerCase().startsWith('x-middleware-')) {
       requestHeaders.delete(key)
     }
   }
 
-  const proxySecret = (process.env.SGTP_PROXY_SECRET || '').trim()
-  const headers = new Headers()
-  headers.set('x-middleware-next', '1')
-
-  if (proxySecret) {
-    requestHeaders.set('x-sgtp-proxy-secret', proxySecret)
-    const clientIp = extractClientIp(request)
-    if (clientIp) {
-      requestHeaders.set('x-sgtp-client-ip', clientIp)
-    }
-
-    const overrideKeys = []
-    for (const [key, value] of requestHeaders.entries()) {
-      const normalizedKey = key.toLowerCase()
-      overrideKeys.push(normalizedKey)
-      headers.set(`x-middleware-request-${normalizedKey}`, value)
-    }
-    headers.set('x-middleware-override-headers', overrideKeys.join(','))
+  requestHeaders.set('x-sgtp-proxy-secret', proxySecret)
+  const clientIp = extractClientIp(request)
+  if (clientIp) {
+    requestHeaders.set('x-sgtp-client-ip', clientIp)
   }
 
-  return new Response(null, { headers })
+  const fetchInit = {
+    method: request.method,
+    headers: requestHeaders,
+    redirect: 'manual'
+  }
+  if (!['GET', 'HEAD'].includes(request.method.toUpperCase()) && request.body) {
+    fetchInit.body = request.body
+    fetchInit.duplex = 'half'
+  }
+
+  let upstream
+  try {
+    upstream = await fetch(targetUrl, fetchInit)
+  } catch {
+    return new Response(JSON.stringify({ detail: 'Error de conexión con el servidor backend.' }), {
+      status: 502,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'no-store'
+      }
+    })
+  }
+
+  const responseHeaders = new Headers(upstream.headers)
+  for (const headerName of [
+    'content-encoding',
+    'content-length',
+    'transfer-encoding',
+    'connection',
+    'keep-alive'
+  ]) {
+    responseHeaders.delete(headerName)
+  }
+
+  if (typeof upstream.headers.getSetCookie === 'function') {
+    const cookies = upstream.headers.getSetCookie()
+    if (cookies.length > 0) {
+      responseHeaders.delete('set-cookie')
+      for (const c of cookies) {
+        responseHeaders.append('set-cookie', c)
+      }
+    }
+  }
+
+  const noBody = upstream.status === 204 || upstream.status === 205 || upstream.status === 304
+  return new Response(noBody ? null : upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders
+  })
 }
