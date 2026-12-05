@@ -71,6 +71,7 @@ export default function EventDrawer({
   const despues = evento.metadata?.despues || null
 
   const hasDiff = Boolean(cambios || (antes && despues))
+  const cadenaProxies = evento.ip_cadena || evento.ip_cadena_proxies || ''
 
   // Coordenadas para mapa
   const lat = evento.geo_nav_lat ?? (evento.geo_ip_lat ?? null)
@@ -344,11 +345,11 @@ export default function EventDrawer({
               </div>
             )}
 
-            {evento.ip_cadena_proxies && evento.ip_cadena_proxies !== evento.ip && (
+            {cadenaProxies && cadenaProxies !== evento.ip && (
               <div className="event-drawer__geo-item">
                 <span className="event-drawer__geo-label">Cadena Proxies:</span>
                 <span className="event-drawer__geo-val event-drawer__geo-val--mono">
-                  {evento.ip_cadena_proxies}
+                  {cadenaProxies}
                 </span>
               </div>
             )}

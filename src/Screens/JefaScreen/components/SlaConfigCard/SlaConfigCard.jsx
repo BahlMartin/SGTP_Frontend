@@ -55,7 +55,7 @@ const TRIAGE_VISUALS = {
   }
 }
 
-export default function SlaConfigCard({ onNotice = () => {} }) {
+export default function SlaConfigCard({ onNotice = () => { } }) {
   const [configs, setConfigs] = useState([])
   const [draftValues, setDraftValues] = useState({})
   const [loading, setLoading] = useState(true)
@@ -177,7 +177,7 @@ export default function SlaConfigCard({ onNotice = () => {} }) {
               <tr>
                 <th className="jefa-screen__sla-th">Categoría de Triage</th>
                 <th className="jefa-screen__sla-th">Prioridad Asistencial</th>
-                <th className="jefa-screen__sla-th jefa-screen__sla-th--center">Tiempo Objetivo (min)</th>
+                <th className="jefa-screen__sla-th jefa-screen__sla-th--center">Tiempo Objetivo (max)</th>
                 <th className="jefa-screen__sla-th jefa-screen__sla-th--center">Acción</th>
               </tr>
             </thead>
@@ -243,13 +243,12 @@ export default function SlaConfigCard({ onNotice = () => {} }) {
                     <td className="jefa-screen__sla-td jefa-screen__sla-td--center">
                       <button
                         type="button"
-                        className={`jefa-screen__sla-btn-save ${
-                          isJustSaved
+                        className={`jefa-screen__sla-btn-save ${isJustSaved
                             ? 'jefa-screen__sla-btn-save--saved'
                             : isModified
                               ? 'jefa-screen__sla-btn-save--dirty'
                               : 'jefa-screen__sla-btn-save--disabled'
-                        }`}
+                          }`}
                         onClick={() => handleSaveRow(item)}
                         disabled={!isModified || isSavingThis}
                         title={
