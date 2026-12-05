@@ -58,6 +58,16 @@ export default function JefaScreen() {
   const [staffForOvertime, setStaffForOvertime] = useState(null)
   const [selectedStaffForTickets, setSelectedStaffForTickets] = useState(null)
 
+  const canManageOcrTraining = String(userData?.rol || '').trim().toLowerCase() === 'admin'
+  const effectiveCenterTab =
+    activeCenterTab === 'ocr' && !canManageOcrTraining ? 'shifts' : activeCenterTab
+
+  useEffect(() => {
+    if (!canManageOcrTraining && activeCenterTab === 'ocr') {
+      setActiveCenterTab('shifts')
+    }
+  }, [canManageOcrTraining, activeCenterTab])
+
   const showToast = (message, type = 'success', title = null) => {
     setToastAlert({ message, type, title })
     showNotice(message)
@@ -435,9 +445,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'shifts'}
+                aria-selected={effectiveCenterTab === 'shifts'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'shifts' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'shifts' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('shifts')}
               >
@@ -447,9 +457,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'security'}
+                aria-selected={effectiveCenterTab === 'security'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'security' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'security' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('security')}
               >
@@ -459,9 +469,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'monitors'}
+                aria-selected={effectiveCenterTab === 'monitors'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'monitors' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'monitors' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('monitors')}
               >
@@ -471,9 +481,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'monitor-security'}
+                aria-selected={effectiveCenterTab === 'monitor-security'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'monitor-security' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'monitor-security' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('monitor-security')}
               >
@@ -483,29 +493,31 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'sla'}
+                aria-selected={effectiveCenterTab === 'sla'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'sla' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'sla' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('sla')}
               >
                 <Clock className="jefa-screen__view-tab-icon" />
                 <span>Tiempos de espera (SLA)</span>
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeCenterTab === 'ocr'}
-                className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'ocr' ? 'jefa-screen__view-tab--active' : ''
-                }`}
-                onClick={() => setActiveCenterTab('ocr')}
-              >
-                <ScanText className="jefa-screen__view-tab-icon" />
-                <span>OCR y Entrenamiento</span>
-              </button>
+              {canManageOcrTraining && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveCenterTab === 'ocr'}
+                  className={`jefa-screen__view-tab ${
+                    effectiveCenterTab === 'ocr' ? 'jefa-screen__view-tab--active' : ''
+                  }`}
+                  onClick={() => setActiveCenterTab('ocr')}
+                >
+                  <ScanText className="jefa-screen__view-tab-icon" />
+                  <span>OCR y Entrenamiento</span>
+                </button>
+              )}
             </div>
-            {activeCenterTab === 'shifts' ? (
+            {effectiveCenterTab === 'shifts' ? (
               <StaffShiftsCard
                 staffList={staffList}
                 currentUserRole={userData?.rol}
@@ -518,7 +530,7 @@ export default function JefaScreen() {
                 onUnlockStaff={handleUnlockStaff}
                 onReactivateStaff={handleReactivateStaff}
               />
-            ) : activeCenterTab === 'security' ? (
+            ) : effectiveCenterTab === 'security' ? (
               <StaffSecurityCard
                 staffList={staffList}
                 currentUserRole={userData?.rol}
@@ -526,21 +538,21 @@ export default function JefaScreen() {
                 onUnlockStaff={handleUnlockStaff}
                 onLockStaff={handleLockStaff}
               />
-            ) : activeCenterTab === 'monitors' ? (
+            ) : effectiveCenterTab === 'monitors' ? (
               <MonitorConfigCard
                 onNotice={showNotice}
                 onOpenSecurityTab={() => setActiveCenterTab('monitor-security')}
               />
-            ) : activeCenterTab === 'monitor-security' ? (
+            ) : effectiveCenterTab === 'monitor-security' ? (
               <MonitorBoxSecurityCard
                 onNotice={showNotice}
                 refreshSignal={monitorSecurityRefreshKey}
               />
-            ) : activeCenterTab === 'sla' ? (
+            ) : effectiveCenterTab === 'sla' ? (
               <SlaConfigCard onNotice={showNotice} />
-            ) : (
+            ) : effectiveCenterTab === 'ocr' && canManageOcrTraining ? (
               <OcrConfigCard onNotice={showNotice} />
-            )}
+            ) : null}
           </div>
         }
         managementContent={
@@ -553,9 +565,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'shifts'}
+                aria-selected={effectiveCenterTab === 'shifts'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'shifts' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'shifts' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('shifts')}
               >
@@ -565,9 +577,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'security'}
+                aria-selected={effectiveCenterTab === 'security'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'security' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'security' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('security')}
               >
@@ -577,9 +589,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'monitors'}
+                aria-selected={effectiveCenterTab === 'monitors'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'monitors' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'monitors' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('monitors')}
               >
@@ -589,9 +601,9 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'monitor-security'}
+                aria-selected={effectiveCenterTab === 'monitor-security'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'monitor-security' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'monitor-security' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('monitor-security')}
               >
@@ -601,29 +613,31 @@ export default function JefaScreen() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCenterTab === 'sla'}
+                aria-selected={effectiveCenterTab === 'sla'}
                 className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'sla' ? 'jefa-screen__view-tab--active' : ''
+                  effectiveCenterTab === 'sla' ? 'jefa-screen__view-tab--active' : ''
                 }`}
                 onClick={() => setActiveCenterTab('sla')}
               >
                 <Clock className="jefa-screen__view-tab-icon" />
                 <span>Tiempos de espera (SLA)</span>
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeCenterTab === 'ocr'}
-                className={`jefa-screen__view-tab ${
-                  activeCenterTab === 'ocr' ? 'jefa-screen__view-tab--active' : ''
-                }`}
-                onClick={() => setActiveCenterTab('ocr')}
-              >
-                <ScanText className="jefa-screen__view-tab-icon" />
-                <span>OCR y Entrenamiento</span>
-              </button>
+              {canManageOcrTraining && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveCenterTab === 'ocr'}
+                  className={`jefa-screen__view-tab ${
+                    effectiveCenterTab === 'ocr' ? 'jefa-screen__view-tab--active' : ''
+                  }`}
+                  onClick={() => setActiveCenterTab('ocr')}
+                >
+                  <ScanText className="jefa-screen__view-tab-icon" />
+                  <span>OCR y Entrenamiento</span>
+                </button>
+              )}
             </div>
-            {activeCenterTab === 'shifts' ? (
+            {effectiveCenterTab === 'shifts' ? (
               <StaffShiftsCard
                 staffList={staffList}
                 currentUserRole={userData?.rol}
@@ -636,7 +650,7 @@ export default function JefaScreen() {
                 onUnlockStaff={handleUnlockStaff}
                 onReactivateStaff={handleReactivateStaff}
               />
-            ) : activeCenterTab === 'security' ? (
+            ) : effectiveCenterTab === 'security' ? (
               <StaffSecurityCard
                 staffList={staffList}
                 currentUserRole={userData?.rol}
@@ -644,21 +658,21 @@ export default function JefaScreen() {
                 onUnlockStaff={handleUnlockStaff}
                 onLockStaff={handleLockStaff}
               />
-            ) : activeCenterTab === 'monitors' ? (
+            ) : effectiveCenterTab === 'monitors' ? (
               <MonitorConfigCard
                 onNotice={showNotice}
                 onOpenSecurityTab={() => setActiveCenterTab('monitor-security')}
               />
-            ) : activeCenterTab === 'monitor-security' ? (
+            ) : effectiveCenterTab === 'monitor-security' ? (
               <MonitorBoxSecurityCard
                 onNotice={showNotice}
                 refreshSignal={monitorSecurityRefreshKey}
               />
-            ) : activeCenterTab === 'sla' ? (
+            ) : effectiveCenterTab === 'sla' ? (
               <SlaConfigCard onNotice={showNotice} />
-            ) : (
+            ) : effectiveCenterTab === 'ocr' && canManageOcrTraining ? (
               <OcrConfigCard onNotice={showNotice} />
-            )}
+            ) : null}
           </div>
         }
         searchContent={<PatientSearch />}

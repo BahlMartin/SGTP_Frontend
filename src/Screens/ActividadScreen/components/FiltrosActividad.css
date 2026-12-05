@@ -51,15 +51,26 @@
   transition: all 0.15s ease;
 }
 
-.filtros-actividad__periodo-btn:hover {
+.filtros-actividad__periodo-btn:hover:not(.filtros-actividad__periodo-btn--active) {
   background: var(--auditoria-surface-hover, #dff3fa);
   border-color: var(--auditoria-primary, #1687c9);
+}
+
+.filtros-actividad__periodo-btn:focus-visible {
+  outline: 2px solid var(--auditoria-primary, #1687c9);
+  outline-offset: 2px;
 }
 
 .filtros-actividad__periodo-btn--active {
   background: var(--auditoria-primary, #1687c9);
   color: #ffffff;
   border-color: var(--auditoria-primary, #1687c9);
+}
+
+.filtros-actividad__periodo-btn--active:hover {
+  background: var(--auditoria-primary-hover, #1175ae);
+  border-color: var(--auditoria-primary-hover, #1175ae);
+  color: #ffffff;
 }
 
 .filtros-actividad__custom-dates {

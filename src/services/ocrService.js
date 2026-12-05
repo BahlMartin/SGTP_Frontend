@@ -445,7 +445,7 @@ export async function fetchOcrConfigApi() {
 }
 
 /**
- * Habilita o bloquea el modo Entrenamiento / Por Recortes OCR (exclusivo Jefatura/Admin).
+ * Habilita o bloquea el modo Entrenamiento / Por Recortes OCR (exclusivo Admin).
  * @param {boolean} entrenamientoHabilitado
  */
 export async function updateOcrConfigApi(entrenamientoHabilitado) {

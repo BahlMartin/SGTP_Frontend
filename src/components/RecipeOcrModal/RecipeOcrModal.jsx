@@ -1982,7 +1982,7 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
                   </div>
                 </div>
 
-                {/* Pestañas: Vista General (principal) vs Entrenamiento bloqueable por Jefatura */}
+                {/* Pestañas: Vista General (principal) vs Entrenamiento bloqueable por Administración */}
                 <div className="ocr-modal__tabs" role="tablist" aria-label="Modo de revisión OCR">
                   <button
                     type="button"
@@ -2006,7 +2006,7 @@ export default function RecipeOcrModal({ onClose, onConfirmStudies }) {
                     title={
                       ocrTrainingEnabled
                         ? 'Modo Entrenamiento y Debug por recortes'
-                        : 'Bloqueado: solo disponible si Jefatura habilita el modo Entrenamiento OCR'
+                        : 'Bloqueado: solo disponible si Administración habilita el modo Entrenamiento OCR'
                     }
                   >
                     {ocrTrainingEnabled ? <Layers size={14} /> : <Lock size={13} />}

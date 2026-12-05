@@ -62,7 +62,7 @@ export default function TriageDistributionCard({
   errorMessage = 'La distribución por triage no está disponible para esta jornada.'
 }) {
   const titleId = useId()
-  const [selectedKey, setSelectedKey] = useState('guardia')
+  const [selectedKey, setSelectedKey] = useState(null)
 
   const slaMap = useMemo(() => {
     const map = {}
